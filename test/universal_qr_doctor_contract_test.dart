@@ -53,5 +53,25 @@ void main() {
       await tester.pumpWidget(createTestWidget(qrData: cardNumber));
       expect(find.text('Verifying Secure QR'), findsOneWidget);
     });
+
+    testWidgets('Security check: Expired enterprise token in crafted JSON does not bypass to card number', (WidgetTester tester) async {
+      final craftedPayload = jsonEncode({
+        'v': '1.0',
+        'type': 'CAREID_HEALTH_CARD',
+        'token': 'HVQR-EXPIRED-TOKEN-000',
+        'cardNumber': 'HC-CAREID-2026-0004',
+        'patientId': 'spoofed-patient-id',
+      });
+
+      await tester.pumpWidget(createTestWidget(qrData: craftedPayload));
+      expect(find.text('Verifying Secure QR'), findsOneWidget);
+
+      await tester.pump(const Duration(milliseconds: 1700));
+      await tester.pumpAndSettle();
+
+      // Must reject and route to QR Error Screen, not Success!
+      expect(find.text('QR Code Expired'), findsOneWidget);
+      expect(find.text('Verification Success Screen'), findsNothing);
+    });
   });
 }

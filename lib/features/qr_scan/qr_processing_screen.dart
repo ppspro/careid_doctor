@@ -4,7 +4,6 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../../core/routes/app_routes.dart';
 import '../../core/widgets/app_bottom_nav.dart';
-import '../../data/models/api_models.dart';
 import '../../data/models/clinical_models.dart';
 import '../../data/services/careid_api_services.dart';
 
@@ -157,77 +156,84 @@ class _QrProcessingScreenState extends State<QrProcessingScreen> {
         try {
           String candidateToken = qrData.trim();
           String? candidateCardNumber;
-          String? candidatePatientId;
+          bool hasExplicitEnterpriseToken = false;
 
           // Support Universal Canonical QR Contract: JSON, Token string, or Card Number
           if (candidateToken.startsWith('{') && candidateToken.endsWith('}')) {
             try {
               final decoded = jsonDecode(candidateToken) as Map<String, dynamic>;
-              if (decoded.containsKey('token')) candidateToken = decoded['token']?.toString() ?? candidateToken;
-              if (decoded.containsKey('cardNumber')) candidateCardNumber = decoded['cardNumber']?.toString();
-              if (decoded.containsKey('patientId')) candidatePatientId = decoded['patientId']?.toString();
+              if (decoded.containsKey('token') && decoded['token'] != null && decoded['token'].toString().trim().isNotEmpty) {
+                candidateToken = decoded['token'].toString().trim();
+                hasExplicitEnterpriseToken = true;
+              }
+              if (decoded.containsKey('cardNumber')) {
+                candidateCardNumber = decoded['cardNumber']?.toString().trim();
+              }
             } catch (_) {}
+          } else if (candidateToken.startsWith('HVQR-')) {
+            hasExplicitEnterpriseToken = true;
           } else if (candidateToken.startsWith('HC-') || candidateToken.startsWith('HV360-') || candidateToken.startsWith('CID-')) {
             candidateCardNumber = candidateToken;
           }
 
-          // Step 1: Verify via Enterprise QR Subsystem (/api/v1/qr/verify)
-          QrVerificationResult? verifyResult;
-          if (candidateToken.startsWith('HVQR-') || candidateCardNumber == null) {
-            try {
-              verifyResult = await QrService().verifyQrToken(candidateToken);
-            } catch (_) {}
-          }
-
-          if (verifyResult != null && verifyResult.isValid) {
-            final targetId = verifyResult.ownerId ?? verifyResult.entityId;
-            try {
-              final patientMap = await DoctorService().getPatientById(targetId);
-              if (patientMap.isNotEmpty) {
-                final firstName = patientMap['firstName'] ?? '';
-                final lastName = patientMap['lastName'] ?? '';
-                final fullName = ('$firstName $lastName').trim();
-                final dobStr = patientMap['dateOfBirth'] as String?;
-                int computedAge = 38;
-                if (dobStr != null && dobStr.isNotEmpty) {
-                  final dob = DateTime.tryParse(dobStr);
-                  if (dob != null) {
-                    final now = DateTime.now();
-                    computedAge = now.year - dob.year;
-                    if (now.month < dob.month || (now.month == dob.month && now.day < dob.day)) {
-                      computedAge--;
+          // Step 1: When an Enterprise QR token is present, server verification is strictly authoritative
+          if (hasExplicitEnterpriseToken) {
+            final verifyResult = await QrService().verifyQrToken(candidateToken);
+            if (verifyResult.isValid) {
+              final targetId = verifyResult.ownerId ?? verifyResult.entityId;
+              try {
+                final patientMap = await DoctorService().getPatientById(targetId);
+                if (patientMap.isNotEmpty) {
+                  final firstName = patientMap['firstName'] ?? '';
+                  final lastName = patientMap['lastName'] ?? '';
+                  final fullName = ('$firstName $lastName').trim();
+                  final dobStr = patientMap['dateOfBirth'] as String?;
+                  int computedAge = 38;
+                  if (dobStr != null && dobStr.isNotEmpty) {
+                    final dob = DateTime.tryParse(dobStr);
+                    if (dob != null) {
+                      final now = DateTime.now();
+                      computedAge = now.year - dob.year;
+                      if (now.month < dob.month || (now.month == dob.month && now.day < dob.day)) {
+                        computedAge--;
+                      }
                     }
                   }
+                  processResult = Patient(
+                    id: targetId,
+                    name: fullName.isNotEmpty ? fullName : 'CareID Patient',
+                    age: computedAge > 0 ? computedAge : 38,
+                    gender: patientMap['gender'] ?? 'Male',
+                    bloodGroup: patientMap['bloodGroup'] ?? 'O Positive',
+                    careId: patientMap['patientNumber'] ?? (verifyResult.entityId.length > 12 ? verifyResult.entityId.substring(0, 12) : verifyResult.entityId),
+                    allergies: (patientMap['allergies'] as List?)?.map((e) => e.toString()).toList() ?? const ['None Known'],
+                    chronicConditions: (patientMap['chronicConditions'] as List?)?.map((e) => e.toString()).toList() ?? const ['None Known'],
+                  );
+                } else {
+                  processResult = verifyResult;
                 }
-                processResult = Patient(
-                  id: targetId,
-                  name: fullName.isNotEmpty ? fullName : 'CareID Patient',
-                  age: computedAge > 0 ? computedAge : 38,
-                  gender: patientMap['gender'] ?? 'Male',
-                  bloodGroup: patientMap['bloodGroup'] ?? 'O Positive',
-                  careId: patientMap['patientNumber'] ?? (verifyResult.entityId.length > 12 ? verifyResult.entityId.substring(0, 12) : verifyResult.entityId),
-                  allergies: (patientMap['allergies'] as List?)?.map((e) => e.toString()).toList() ?? const ['None Known'],
-                  chronicConditions: (patientMap['chronicConditions'] as List?)?.map((e) => e.toString()).toList() ?? const ['None Known'],
-                );
-              } else {
+              } catch (_) {
                 processResult = verifyResult;
               }
-            } catch (_) {
-              processResult = verifyResult;
+              await delayFuture;
+              shouldFail = false;
+            } else {
+              // SECURITY: Enterprise token rejection must never fall through to card fallback
+              await delayFuture;
+              shouldFail = true;
+              failureTitle ??= 'QR Code Expired';
+              failureMessage = verifyResult.failureReason ?? 'This code is no longer valid or not\nrecognized by the system.';
             }
-            await delayFuture;
-            shouldFail = false;
-          } else if (candidateCardNumber != null || candidatePatientId != null) {
-            // Step 2: Dual Verification Fallback to Health Card Subsystem (/api/v1/health-cards/verify-qr)
-            final cardPayload = candidateCardNumber ?? candidateToken;
-            final cardVerifyResult = await QrService().verifyHealthCardQr(cardPayload);
+          } else if (candidateCardNumber != null) {
+            // Step 2: Legacy card number verification (/api/v1/health-cards/verify-qr)
+            final cardVerifyResult = await QrService().verifyHealthCardQr(candidateCardNumber);
             final isValid = cardVerifyResult['isValid'] == true ||
                 cardVerifyResult['status'] == 'VERIFIED' ||
                 cardVerifyResult['status'] == 'VALID';
 
             if (isValid) {
               final details = cardVerifyResult['patientDetails'] as Map<String, dynamic>?;
-              final pNumber = details?['patientNumber'] ?? cardVerifyResult['cardNumber'] ?? cardPayload;
+              final pNumber = details?['patientNumber'] ?? cardVerifyResult['cardNumber'] ?? candidateCardNumber;
               final fName = details?['firstName'] ?? 'CareID';
               final lName = details?['lastName'] ?? 'Patient';
               final dob = details?['dateOfBirth'] as String?;
@@ -236,8 +242,9 @@ class _QrProcessingScreenState extends State<QrProcessingScreen> {
                 final dt = DateTime.tryParse(dob);
                 if (dt != null) age = DateTime.now().year - dt.year;
               }
+              // Patient ID is authoritatively derived from verified backend details, never client JSON
               processResult = Patient(
-                id: candidatePatientId ?? pNumber,
+                id: pNumber,
                 name: '$fName $lName'.trim(),
                 age: age,
                 gender: 'Specified',
@@ -258,7 +265,7 @@ class _QrProcessingScreenState extends State<QrProcessingScreen> {
             await delayFuture;
             shouldFail = true;
             failureTitle ??= 'QR Code Expired';
-            failureMessage ??= verifyResult?.failureReason ?? 'This code is no longer valid or not\nrecognized by the system.';
+            failureMessage ??= 'This code is no longer valid or not\nrecognized by the system.';
           }
         } catch (e) {
           await delayFuture;
