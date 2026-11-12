@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import '../../core/widgets/app_bottom_nav.dart';
 import '../../core/routes/app_routes.dart';
+import '../../data/services/careid_api_services.dart';
 
 /// Doctor Settings Hub Screen — Pixel-perfect reproduction of Figma node 10:3847
 /// (CAREID-AIO-FIGMA)
@@ -42,6 +44,31 @@ class DoctorSettingsHubScreen extends StatefulWidget {
 }
 
 class _DoctorSettingsHubScreenState extends State<DoctorSettingsHubScreen> {
+  String? _liveName;
+  String? _liveSpecialty;
+  String? _liveReg;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadLiveDoctorProfile();
+  }
+
+  Future<void> _loadLiveDoctorProfile() async {
+    try {
+      final profile = await DoctorService().getMyProfile();
+      if (mounted) {
+        setState(() {
+          _liveName = profile.fullName;
+          _liveSpecialty = profile.primarySpecialization;
+          if (profile.registrationNumber != null) {
+            _liveReg = 'REG: ${profile.registrationNumber}';
+          }
+        });
+      }
+    } catch (_) {}
+  }
+
   @override
   Widget build(BuildContext context) {
     final args =
@@ -49,14 +76,17 @@ class _DoctorSettingsHubScreenState extends State<DoctorSettingsHubScreen> {
 
     // Dynamic values matching Figma node 10:3847 defaults
     final doctorName =
+        _liveName ??
         widget.doctorName ??
         args?['doctorName'] as String? ??
         'Dr. Sarah Jenkins,\nMD';
     final subtitle =
+        _liveSpecialty ??
         widget.subtitle ??
         args?['subtitle'] as String? ??
         'Senior Cardiologist • HV360 Verified';
     final regNumber =
+        _liveReg ??
         widget.regNumber ??
         args?['regNumber'] as String? ??
         'Reg No: MED-8942-TX';
@@ -170,15 +200,7 @@ class _DoctorSettingsHubScreenState extends State<DoctorSettingsHubScreen> {
           ),
         ),
       ),
-      bottomNavigationBar: Container(
-        color: Colors.transparent,
-        child: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Center(heightFactor: 1.0, child: _buildBottomNav(context)),
-          ),
-        ),
-      ),
+      bottomNavigationBar: const AppBottomNav(currentIndex: 3),
     );
   }
 
@@ -1097,8 +1119,12 @@ class _DoctorSettingsHubScreenState extends State<DoctorSettingsHubScreen> {
             child: const Text('Cancel'),
           ),
           ElevatedButton(
-            onPressed: () {
+            onPressed: () async {
               Navigator.pop(ctx);
+              try {
+                await AuthService().logout();
+              } catch (_) {}
+              if (!context.mounted) return;
               Navigator.pushNamedAndRemoveUntil(
                 context,
                 AppRoutes.login,
@@ -1121,226 +1147,4 @@ class _DoctorSettingsHubScreenState extends State<DoctorSettingsHubScreen> {
   // Width: 351px, Height: 80px, Rounded: 9999px
   // Tab 4 (Profile) is active with Cyan Highlight Pill (#76F1FF)
   // ==========================================
-  Widget _buildBottomNav(BuildContext context) {
-    return Container(
-      width: 351,
-      height: 82,
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(9999),
-        border: Border.all(
-          color: const Color(0x4DCBC4D4), // rgba(203,196,212,0.3)
-          width: 1,
-        ),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x1A000000), // rgba(0,0,0,0.1)
-            offset: Offset(0, 20),
-            blurRadius: 25,
-            spreadRadius: -5,
-          ),
-          BoxShadow(
-            color: Color(0x1A000000),
-            offset: Offset(0, 8),
-            blurRadius: 10,
-            spreadRadius: -6,
-          ),
-        ],
-      ),
-      child: Stack(
-        clipBehavior: Clip.none,
-        alignment: Alignment.center,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
-            children: [
-              // 1. Home (Node 10:3849)
-              Expanded(
-                child: GestureDetector(
-                  onTap: () {
-                    Navigator.pushReplacementNamed(
-                      context,
-                      AppRoutes.dashboard,
-                    );
-                  },
-                  behavior: HitTestBehavior.opaque,
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: const [
-                      Icon(
-                        Icons.grid_view_rounded,
-                        size: 20,
-                        color: Color(0xFF494552),
-                      ),
-                      SizedBox(height: 2),
-                      Text(
-                        'Home',
-                        style: TextStyle(
-                          fontFamily: 'Plus Jakarta Sans',
-                          fontSize: 10,
-                          fontWeight: FontWeight.w500,
-                          color: Color(0xFF494552),
-                          height: 1.5,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-
-              // 2. Patients (Node 10:3854)
-              Expanded(
-                child: GestureDetector(
-                  onTap: () {
-                    Navigator.pushReplacementNamed(
-                      context,
-                      AppRoutes.patientDirectory,
-                    );
-                  },
-                  behavior: HitTestBehavior.opaque,
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: const [
-                      Icon(
-                        Icons.people_outline_rounded,
-                        size: 20,
-                        color: Color(0xFF494552),
-                      ),
-                      SizedBox(height: 2),
-                      Text(
-                        'Patients',
-                        style: TextStyle(
-                          fontFamily: 'Plus Jakarta Sans',
-                          fontSize: 10,
-                          fontWeight: FontWeight.w500,
-                          color: Color(0xFF494552),
-                          height: 1.5,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-
-              // Center Spacer for elevated Action Button
-              const SizedBox(width: 56),
-
-              // 3. Schedule (Node 10:3864)
-              Expanded(
-                child: GestureDetector(
-                  onTap: () {
-                    Navigator.pushNamed(
-                      context,
-                      AppRoutes.appointmentsOverview,
-                    );
-                  },
-                  behavior: HitTestBehavior.opaque,
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: const [
-                      Icon(
-                        Icons.calendar_today_outlined,
-                        size: 20,
-                        color: Color(0xFF494552),
-                      ),
-                      SizedBox(height: 2),
-                      Text(
-                        'Schedule',
-                        style: TextStyle(
-                          fontFamily: 'Plus Jakarta Sans',
-                          fontSize: 10,
-                          fontWeight: FontWeight.w500,
-                          color: Color(0xFF494552),
-                          height: 1.5,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-
-              // 4. Profile (Node 10:3869) - ACTIVE HIGHLIGHT
-              Expanded(
-                child: GestureDetector(
-                  onTap: () {
-                    Navigator.pushReplacementNamed(
-                      context,
-                      AppRoutes.doctorProfile,
-                    );
-                  },
-                  behavior: HitTestBehavior.opaque,
-                  child: Center(
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 5,
-                      ),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF76F1FF), // Cyan active pill
-                        borderRadius: BorderRadius.circular(9999),
-                      ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: const [
-                          Icon(
-                            Icons.person_outline_rounded,
-                            size: 18,
-                            color: Color(0xFF494552),
-                          ),
-                          SizedBox(height: 1),
-                          Text(
-                            'Profile',
-                            style: TextStyle(
-                              fontFamily: 'Plus Jakarta Sans',
-                              fontSize: 10,
-                              fontWeight: FontWeight.normal,
-                              color: Color(0xFF494552),
-                              height: 1.5,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-
-          // Center Elevated QR Floating Button (Node 10:3859, 10:3860)
-          Positioned(
-            top: -18,
-            child: GestureDetector(
-              onTap: () {
-                Navigator.pushNamed(context, AppRoutes.cameraPermission);
-              },
-              behavior: HitTestBehavior.opaque,
-              child: Container(
-                width: 60,
-                height: 60,
-                decoration: BoxDecoration(
-                  color: const Color(0xFF5B14B8),
-                  shape: BoxShape.circle,
-                  border: Border.all(color: const Color(0xFFF8F9FF), width: 4),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Color(0x40000000), // rgba(0,0,0,0.25)
-                      offset: Offset(0, 10),
-                      blurRadius: 20,
-                      spreadRadius: -4,
-                    ),
-                  ],
-                ),
-                child: const Icon(
-                  Icons.qr_code_scanner_rounded,
-                  color: Colors.white,
-                  size: 26,
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }

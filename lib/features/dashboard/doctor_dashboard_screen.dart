@@ -1,6 +1,9 @@
+import '../../core/widgets/app_bottom_nav.dart';
 import 'package:flutter/material.dart';
 import '../../core/routes/app_routes.dart';
 import '../../data/mock_data.dart';
+import '../../core/services/session_service.dart';
+import '../../data/services/careid_api_services.dart';
 import '../../data/models/clinical_models.dart';
 
 class DoctorDashboardScreen extends StatefulWidget {
@@ -12,8 +15,99 @@ class DoctorDashboardScreen extends StatefulWidget {
 
 class _DoctorDashboardScreenState extends State<DoctorDashboardScreen> {
   int _selectedQueueTab = 0; // 0: Waiting, 1: In Progress, 2: Done
+  String _doctorName = 'Sarah Jenkins, MD';
+  String _doctorTitle = 'Chief Cardiologist';
+  String _doctorHospital = 'St. Jude Hospital';
+  int _unreadNotifications = 0;
+  int _referralsCount = 0;
+  List<Patient> _livePatients = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadLiveDashboardData();
+  }
+
+  Future<void> _loadLiveDashboardData() async {
+    final session = SessionService();
+    final name = await session.getDoctorName();
+    final title = await session.getDoctorSpecialization();
+    final hosp = await session.getDoctorFacility();
+    if (mounted) {
+      setState(() {
+        _doctorName = name.startsWith('Dr. ') ? name.substring(4) : name;
+        _doctorTitle = title;
+        _doctorHospital = hosp;
+      });
+    }
+
+    try {
+      final prof = await DoctorService().getMyProfile();
+      if (mounted) {
+        setState(() {
+          _doctorName = prof.fullName.startsWith('Dr. ') ? prof.fullName.substring(4) : prof.fullName;
+          _doctorTitle = prof.primarySpecialization;
+        });
+      }
+    } catch (_) {}
+
+    try {
+      final stats = await ReferralService().getDashboardStats();
+      if (mounted) {
+        setState(() {
+          _referralsCount = stats.totalReferrals;
+        });
+      }
+    } catch (_) {}
+
+    try {
+      final notifs = await NotificationService().getNotifications(limit: 5);
+      if (mounted) {
+        setState(() {
+          _unreadNotifications = notifs.where((n) => n.status != 'READ').length;
+        });
+      }
+    } catch (_) {}
+
+    try {
+      final livePatientsData = await DoctorService().getMyPatients();
+      if (livePatientsData.isNotEmpty && mounted) {
+        final mapped = livePatientsData.map((p) {
+          final fullName = p['fullName']?.toString() ?? p['name']?.toString() ?? 'Patient';
+          final age = int.tryParse(p['age']?.toString() ?? '0') ?? 35;
+          final gender = p['gender']?.toString() ?? 'Unknown';
+          final bloodGroup = p['bloodGroup']?.toString() ?? p['bloodType']?.toString() ?? 'O+';
+          final careId = p['careId']?.toString() ?? (p['id'] != null ? 'CID-${p['id'].toString().substring(0, 4)}' : 'CID-0000');
+          return Patient(
+            id: p['id']?.toString() ?? '',
+            name: fullName,
+            age: age,
+            gender: gender,
+            bloodGroup: bloodGroup,
+            careId: careId,
+            queueStatus: p['queueStatus']?.toString() ?? 'waiting',
+            scheduledTime: p['scheduledTime']?.toString() ?? '10:00 AM',
+            primaryComplaint: p['complaint']?.toString() ?? p['primaryComplaint']?.toString() ?? 'Consultation',
+          );
+        }).toList();
+        setState(() {
+          _livePatients = mapped;
+        });
+      }
+    } catch (_) {}
+  }
 
   List<Patient> get _filteredPatients {
+    if (_livePatients.isNotEmpty) {
+      if (_selectedQueueTab == 0) {
+        return _livePatients.where((p) => p.queueStatus == 'waiting').toList();
+      } else if (_selectedQueueTab == 1) {
+        return _livePatients.where((p) => p.queueStatus == 'in_progress').toList();
+      } else {
+        return _livePatients.where((p) => p.queueStatus == 'done').toList();
+      }
+    }
+
     // In Figma node 10:322, the default queue view displays Arthur Miller,
     // Sarah Jenkins, and Liam Carter.
     switch (_selectedQueueTab) {
@@ -98,6 +192,7 @@ class _DoctorDashboardScreenState extends State<DoctorDashboardScreen> {
 
                 // Section 6: Recently Viewed (Figma 10:493)
                 _buildRecentlyViewedSection(context),
+                const SizedBox(height: 24),
               ],
             ),
           ),
@@ -246,10 +341,11 @@ class _DoctorDashboardScreenState extends State<DoctorDashboardScreen> {
                             color: Color(0xFF28006D),
                           ),
                           // Red badge indicator (Figma 10:358, 8x8 circle)
-                          Positioned(
-                            top: 10,
-                            right: 10,
-                            child: Container(
+                          if (_unreadNotifications > 0)
+                            Positioned(
+                              top: 10,
+                              right: 10,
+                              child: Container(
                               width: 8,
                               height: 8,
                               decoration: BoxDecoration(
@@ -277,9 +373,7 @@ class _DoctorDashboardScreenState extends State<DoctorDashboardScreen> {
 
   // --- Section 1: Top Greeting (Figma Node 10:360) ---
   Widget _buildGreetingSection() {
-    final doctorDisplayName = MockData.doctorName.startsWith('Dr. ')
-        ? MockData.doctorName.substring(4)
-        : MockData.doctorName;
+    final doctorDisplayName = _doctorName;
 
     return Padding(
       padding: const EdgeInsets.only(top: 24, bottom: 8),
@@ -305,7 +399,7 @@ class _DoctorDashboardScreenState extends State<DoctorDashboardScreen> {
           ),
           const SizedBox(height: 6),
           Text(
-            '${MockData.doctorTitle} • ${MockData.doctorHospital}',
+            '$_doctorTitle • $_doctorHospital',
             style: const TextStyle(
               fontFamily: 'Plus Jakarta Sans',
               fontSize: 16,
@@ -343,7 +437,7 @@ class _DoctorDashboardScreenState extends State<DoctorDashboardScreen> {
           iconBg: const Color(0xFF87F3FF),
           iconColor: const Color(0xFF006971),
           label: 'REVIEW REFERRALS',
-          value: '3',
+          value: _referralsCount > 0 ? '$_referralsCount' : '3',
           valueColor: const Color(0xFF006971),
           bgColor: Colors.white,
           borderColor: const Color(0xFFCBC4D4),
@@ -1298,191 +1392,6 @@ class _DoctorDashboardScreenState extends State<DoctorDashboardScreen> {
 
   // --- Bottom Navigation Shell (Figma Node 10:323, 10:324) ---
   Widget _buildBottomNavShell(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-      height: 82,
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(9999),
-        border: Border.all(
-          color: const Color(0x4DCBC4D4), // rgba(203,196,212,0.3)
-          width: 1,
-        ),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x1A000000), // rgba(0,0,0,0.1)
-            blurRadius: 25,
-            offset: Offset(0, 20),
-          ),
-          BoxShadow(
-            color: Color(0x1A000000),
-            blurRadius: 10,
-            offset: Offset(0, 8),
-          ),
-        ],
-      ),
-      child: Stack(
-        clipBehavior: Clip.none,
-        alignment: Alignment.center,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
-            children: [
-              // 0: Home (Selected Pill in Figma 10:325)
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 20,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF76F1FF),
-                  borderRadius: BorderRadius.circular(9999),
-                ),
-                child: const Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.grid_view_rounded,
-                      size: 18,
-                      color: Color(0xFF006D76),
-                    ),
-                    Text(
-                      'Home',
-                      style: TextStyle(
-                        fontFamily: 'Plus Jakarta Sans',
-                        fontSize: 10,
-                        fontWeight: FontWeight.w700,
-                        color: Color(0xFF006D76),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-
-              // 1: Patients (Figma 10:330)
-              GestureDetector(
-                onTap: () =>
-                    Navigator.pushNamed(context, AppRoutes.patientDirectory),
-                child: const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.people_outline_rounded,
-                        size: 20,
-                        color: Color(0xFF494552),
-                      ),
-                      Text(
-                        'Patients',
-                        style: TextStyle(
-                          fontFamily: 'Plus Jakarta Sans',
-                          fontSize: 10,
-                          fontWeight: FontWeight.w400,
-                          color: Color(0xFF494552),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-
-              // Center Spacer for Floating Elevated Scan QR button
-              const SizedBox(width: 56),
-
-              // 2: Schedule (Figma 10:335)
-              GestureDetector(
-                onTap: () => Navigator.pushNamed(
-                  context,
-                  AppRoutes.appointmentsOverview,
-                ),
-                child: const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.calendar_today_outlined,
-                        size: 18,
-                        color: Color(0xFF494552),
-                      ),
-                      Text(
-                        'Schedule',
-                        style: TextStyle(
-                          fontFamily: 'Plus Jakarta Sans',
-                          fontSize: 10,
-                          fontWeight: FontWeight.w400,
-                          color: Color(0xFF494552),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-
-              // 3: Profile (Figma 10:340)
-              GestureDetector(
-                onTap: () =>
-                    Navigator.pushNamed(context, AppRoutes.doctorProfile),
-                child: const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.person_outline_rounded,
-                        size: 18,
-                        color: Color(0xFF494552),
-                      ),
-                      Text(
-                        'Profile',
-                        style: TextStyle(
-                          fontFamily: 'Plus Jakarta Sans',
-                          fontSize: 10,
-                          fontWeight: FontWeight.w400,
-                          color: Color(0xFF494552),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-
-          // Center Elevated Button (Figma 10:345, 10:346)
-          Positioned(
-            top: -24,
-            child: GestureDetector(
-              onTap: () =>
-                  Navigator.pushNamed(context, AppRoutes.cameraPermission),
-              child: Container(
-                width: 64,
-                height: 64,
-                decoration: BoxDecoration(
-                  color: const Color(0xFF5B14B8),
-                  shape: BoxShape.circle,
-                  border: Border.all(color: const Color(0xFFF8F9FF), width: 4),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Color(0x40000000), // rgba(0,0,0,0.25)
-                      blurRadius: 50,
-                      offset: Offset(0, 25),
-                    ),
-                  ],
-                ),
-                child: const Center(
-                  child: Icon(
-                    Icons.qr_code_scanner_rounded,
-                    color: Colors.white,
-                    size: 26,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
+    return const AppBottomNav(currentIndex: 0);
   }
 }

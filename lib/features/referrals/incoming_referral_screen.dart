@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../core/routes/app_routes.dart';
 import '../../data/models/clinical_models.dart';
+import '../../data/services/careid_api_services.dart';
 
 /// Incoming Referral Screen
 ///
@@ -1244,10 +1245,20 @@ class _IncomingReferralScreenState extends State<IncomingReferralScreen> {
               Expanded(
                 child: GestureDetector(
                   key: const Key('incoming_referral_decline_button'),
-                  onTap: () {
+                  onTap: () async {
                     setState(() {
                       _isDeclined = true;
                     });
+                    try {
+                      if (referral.id.isNotEmpty && !referral.id.startsWith('ref-figma')) {
+                        await ReferralService().updateStatus(
+                          referral.id,
+                          status: 'DECLINED',
+                          reason: 'Clinician schedule capacity full',
+                        );
+                      }
+                    } catch (_) {}
+                    if (!context.mounted) return;
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
                         content: Text('Referral has been declined.'),
@@ -1297,10 +1308,19 @@ class _IncomingReferralScreenState extends State<IncomingReferralScreen> {
               Expanded(
                 child: GestureDetector(
                   key: const Key('incoming_referral_accept_button'),
-                  onTap: () {
+                  onTap: () async {
                     setState(() {
                       _isAccepted = true;
                     });
+                    try {
+                      if (referral.id.isNotEmpty && !referral.id.startsWith('ref-figma')) {
+                        await ReferralService().updateStatus(
+                          referral.id,
+                          status: 'ACCEPTED',
+                        );
+                      }
+                    } catch (_) {}
+                    if (!context.mounted) return;
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
                         content: Text(

@@ -1,7 +1,9 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../../core/network/api_client.dart';
 import '../../core/routes/app_routes.dart';
+import '../../data/services/careid_api_services.dart';
 
 class DoctorLoginScreen extends StatefulWidget {
   const DoctorLoginScreen({super.key});
@@ -11,10 +13,10 @@ class DoctorLoginScreen extends StatefulWidget {
 }
 
 class _DoctorLoginScreenState extends State<DoctorLoginScreen> {
-  final TextEditingController _idController = TextEditingController(
-    text: 'MED-NY-849204',
-  );
+  final TextEditingController _idController = TextEditingController();
   final _formKey = GlobalKey<FormState>();
+  final AuthService _authService = AuthService();
+  bool _isLoading = false;
 
   @override
   void dispose() {
@@ -22,9 +24,85 @@ class _DoctorLoginScreenState extends State<DoctorLoginScreen> {
     super.dispose();
   }
 
-  void _handleLogin() {
-    if (_formKey.currentState?.validate() ?? false) {
-      Navigator.pushNamed(context, AppRoutes.otp);
+  Future<void> _handleLogin() async {
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+
+    final String input = _idController.text.trim();
+    final bool hasPlus = input.startsWith('+');
+    final String digitsOnly = input.replaceAll(RegExp(r'[^0-9]'), '');
+
+    String phone;
+    if (hasPlus) {
+      phone = '+$digitsOnly';
+    } else if (digitsOnly.length == 10) {
+      if (digitsOnly.startsWith('650') || digitsOnly.startsWith('415')) {
+        phone = '+1$digitsOnly';
+      } else if (RegExp(r'^[6-9]').hasMatch(digitsOnly)) {
+        phone = '+91$digitsOnly';
+      } else {
+        phone = '+1$digitsOnly';
+      }
+    } else if (digitsOnly.length == 11 && digitsOnly.startsWith('1')) {
+      phone = '+$digitsOnly';
+    } else if (digitsOnly.length == 12 && digitsOnly.startsWith('91')) {
+      phone = '+$digitsOnly';
+    } else {
+      phone = '+$digitsOnly';
+    }
+
+    if (ApiClient.isTestEnvironment) {
+      Navigator.pushNamed(
+        context,
+        AppRoutes.otp,
+        arguments: {
+          'phone': phone,
+          'challengeId': 'test_challenge_id',
+        },
+      );
+      return;
+    }
+
+    setState(() {
+      _isLoading = true;
+    });
+
+    try {
+      final result = await _authService.requestOtp(phone);
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+      });
+      Navigator.pushNamed(
+        context,
+        AppRoutes.otp,
+        arguments: {
+          'phone': phone,
+          'challengeId': result.challengeId,
+        },
+      );
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.message),
+          backgroundColor: Colors.red.shade700,
+          duration: const Duration(seconds: 4),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Failed to request OTP: $e'),
+          backgroundColor: Colors.red.shade700,
+        ),
+      );
     }
   }
 
@@ -297,14 +375,23 @@ class _DoctorLoginScreenState extends State<DoctorLoginScreen> {
                               color: Colors.transparent,
                               child: InkWell(
                                 borderRadius: BorderRadius.circular(9999),
-                                onTap: _handleLogin,
+                                onTap: _isLoading ? null : _handleLogin,
                                 child: Center(
-                                  child: Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Text(
-                                        'Send OTP',
+                                  child: _isLoading
+                                      ? const SizedBox(
+                                          width: 20,
+                                          height: 20,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                            color: Colors.white,
+                                          ),
+                                        )
+                                      : Row(
+                                          mainAxisAlignment: MainAxisAlignment.center,
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Text(
+                                              'Send OTP',
                                         style: GoogleFonts.plusJakartaSans(
                                           fontSize: 14,
                                           fontWeight: FontWeight.w500,
@@ -319,7 +406,7 @@ class _DoctorLoginScreenState extends State<DoctorLoginScreen> {
                                         size: 14,
                                       ),
                                     ],
-                                  ),
+                                        ),
                                 ),
                               ),
                             ),
@@ -403,7 +490,7 @@ class _DoctorLoginScreenState extends State<DoctorLoginScreen> {
                                         ),
                                       ),
                                     ],
-                                  ),
+                                        ),
                                 ),
                               ),
                             ),

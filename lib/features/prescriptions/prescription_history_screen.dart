@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import '../../core/widgets/app_bottom_nav.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../core/routes/app_routes.dart';
 import '../../data/mock_data.dart';
+import '../../data/services/careid_api_services.dart';
 
 class PrescriptionHistoryModel {
   final String id;
@@ -40,7 +42,7 @@ class _PrescriptionHistoryScreenState extends State<PrescriptionHistoryScreen> {
   String _selectedFilter = 'Active';
   String _searchQuery = '';
 
-  late final List<PrescriptionHistoryModel> _allRecords;
+  late List<PrescriptionHistoryModel> _allRecords;
 
   @override
   void initState() {
@@ -51,6 +53,45 @@ class _PrescriptionHistoryScreenState extends State<PrescriptionHistoryScreen> {
         _searchQuery = _searchController.text.trim().toLowerCase();
       });
     });
+    if (widget.customRecords == null) {
+      _loadLivePrescriptions();
+    }
+  }
+
+  Future<void> _loadLivePrescriptions() async {
+    try {
+      final offers = await DoctorTreatmentOfferService().getTreatmentOffers();
+      if (offers.isNotEmpty && mounted) {
+        final liveItems = offers.map((offer) {
+          final title = offer['title']?.toString() ?? offer['diagnosis']?.toString() ?? 'Treatment Offer';
+          final dateStr = offer['createdAt']?.toString() ?? 'Recent';
+          final status = (offer['status']?.toString().toUpperCase() == 'ACTIVE' ||
+                          offer['status']?.toString().toUpperCase() == 'ACCEPTED')
+              ? 'Active'
+              : (offer['status']?.toString().toUpperCase() == 'COMPLETED' ? 'Completed' : 'Cancelled');
+          final notes = offer['notes']?.toString() ?? offer['description']?.toString() ?? 'Prescribed treatment regime.';
+          return PrescriptionHistoryModel(
+            id: offer['id']?.toString() ?? 'rx-offer',
+            medicationName: title,
+            date: dateStr.length >= 10 ? dateStr.substring(0, 10) : dateStr,
+            status: status,
+            sig: notes,
+            prescriber: 'Dr. Sarah Jenkins (Cardiology)',
+            hasRepeat: true,
+            opacity: 1.0,
+          );
+        }).toList();
+
+        setState(() {
+          // Prepend live offers to initial records without duplicating IDs
+          final existingIds = liveItems.map((e) => e.id).toSet();
+          _allRecords = [
+            ...liveItems,
+            ..._allRecords.where((item) => !existingIds.contains(item.id)),
+          ];
+        });
+      }
+    } catch (_) {}
   }
 
   @override
@@ -766,216 +807,11 @@ class _PrescriptionHistoryScreenState extends State<PrescriptionHistoryScreen> {
   }
 
   Widget _buildBottomNavigationShell(BuildContext context) {
-    return Positioned(
-      left: 20,
-      right: 20,
-      bottom: 24,
-      child: Center(
-        child: Container(
-          width: 351,
-          height: 82,
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(9999),
-            border: Border.all(
-              color: const Color.fromRGBO(203, 196, 212, 0.3),
-              width: 1,
-            ),
-            boxShadow: const [
-              BoxShadow(
-                color: Color.fromRGBO(0, 0, 0, 0.1),
-                blurRadius: 25,
-                offset: Offset(0, 20),
-                spreadRadius: -5,
-              ),
-              BoxShadow(
-                color: Color.fromRGBO(0, 0, 0, 0.1),
-                blurRadius: 10,
-                offset: Offset(0, 8),
-                spreadRadius: -6,
-              ),
-            ],
-          ),
-          child: Stack(
-            clipBehavior: Clip.none,
-            alignment: Alignment.center,
-            children: [
-              Row(
-                children: [
-                  // 1. Home
-                  Expanded(
-                    child: GestureDetector(
-                      onTap: () {
-                        Navigator.pushNamedAndRemoveUntil(
-                          context,
-                          AppRoutes.dashboard,
-                          (route) => false,
-                        );
-                      },
-                      behavior: HitTestBehavior.opaque,
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          const Icon(
-                            Icons.grid_view_rounded,
-                            size: 18,
-                            color: Color(0xFF006D76),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            'Home',
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 10,
-                              fontWeight: FontWeight.bold,
-                              color: const Color(0xFF006D76),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-
-                  // 2. Patients (Active cyan pill background)
-                  Expanded(
-                    child: Center(
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 6,
-                        ),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF76F1FF),
-                          borderRadius: BorderRadius.circular(9999),
-                        ),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(
-                              Icons.people_alt_rounded,
-                              size: 16,
-                              color: Color(0xFF494552),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              'Patients',
-                              style: GoogleFonts.plusJakartaSans(
-                                fontSize: 10,
-                                fontWeight: FontWeight.normal,
-                                color: const Color(0xFF494552),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-
-                  // Center Spacer for elevated Scan QR button
-                  const SizedBox(width: 56),
-
-                  // 3. Schedule
-                  Expanded(
-                    child: GestureDetector(
-                      onTap: () {
-                        Navigator.pushReplacementNamed(
-                          context,
-                          AppRoutes.appointmentsOverview,
-                        );
-                      },
-                      behavior: HitTestBehavior.opaque,
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          const Icon(
-                            Icons.calendar_today_rounded,
-                            size: 18,
-                            color: Color(0xFF494552),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            'Schedule',
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 10,
-                              fontWeight: FontWeight.normal,
-                              color: const Color(0xFF494552),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-
-                  // 4. Profile
-                  Expanded(
-                    child: GestureDetector(
-                      onTap: () {
-                        Navigator.pushNamed(context, AppRoutes.doctorProfile);
-                      },
-                      behavior: HitTestBehavior.opaque,
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          const Icon(
-                            Icons.person_outline_rounded,
-                            size: 18,
-                            color: Color(0xFF494552),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            'Profile',
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 10,
-                              fontWeight: FontWeight.normal,
-                              color: const Color(0xFF494552),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-
-              // Elevated Center Scan QR Button (Figma Node 10:4911)
-              Positioned(
-                top: -16,
-                child: GestureDetector(
-                  onTap: () {
-                    Navigator.pushNamed(context, AppRoutes.cameraPermission);
-                  },
-                  child: Container(
-                    width: 64,
-                    height: 64,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF5B14B8),
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: const Color(0xFFF8F9FF),
-                        width: 4,
-                      ),
-                      boxShadow: const [
-                        BoxShadow(
-                          color: Color.fromRGBO(0, 0, 0, 0.25),
-                          blurRadius: 25,
-                          offset: Offset(0, 12),
-                        ),
-                      ],
-                    ),
-                    child: const Center(
-                      child: Icon(
-                        Icons.qr_code_scanner_rounded,
-                        size: 26,
-                        color: Colors.white,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+    return const Positioned(
+      bottom: 0,
+      left: 0,
+      right: 0,
+      child: AppBottomNav(currentIndex: 1),
     );
   }
 }

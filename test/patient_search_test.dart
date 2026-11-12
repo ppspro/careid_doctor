@@ -121,7 +121,7 @@ void main() {
       // 5. Bottom Navigation Shell (node 10:1512)
       expect(find.text('Patients'), findsOneWidget);
       expect(find.text('Home'), findsOneWidget);
-      expect(find.text('Referrals'), findsOneWidget);
+      expect(find.text('Schedule'), findsOneWidget);
       expect(find.text('Profile'), findsOneWidget);
       expect(find.byIcon(Icons.qr_code_scanner_rounded), findsOneWidget);
     },

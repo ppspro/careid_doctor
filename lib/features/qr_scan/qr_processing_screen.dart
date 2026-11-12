@@ -1,8 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../../core/routes/app_routes.dart';
 import '../../core/widgets/app_bottom_nav.dart';
+import '../../data/models/api_models.dart';
+import '../../data/models/clinical_models.dart';
+import '../../data/services/careid_api_services.dart';
 
 /// Exact implementation of Figma Node 10:633
 /// "Care ID Doctor - QR Processing"
@@ -63,10 +67,7 @@ class _QrProcessingScreenState extends State<QrProcessingScreen> {
   Future<void> _startProcessing() async {
     final args = ModalRoute.of(context)?.settings.arguments;
 
-    // As required by the QR error workflow:
-    // When the relevant processing step finishes with an error (or in the default QR Error flow),
-    // navigate to the QR Error screen.
-    bool shouldFail = widget.shouldFail ?? true;
+    bool shouldFail = widget.shouldFail ?? false;
     String? failureTitle = widget.failureTitle;
     String? failureMessage = widget.failureMessage;
     String? qrData = widget.qrData;
@@ -84,7 +85,9 @@ class _QrProcessingScreenState extends State<QrProcessingScreen> {
       if (args['message'] is String) {
         failureMessage = args['message'] as String;
       }
-      if (args['qrData'] is String) {
+      if (args['qrToken'] is String) {
+        qrData = args['qrToken'] as String;
+      } else if (args['qrData'] is String) {
         qrData = args['qrData'] as String;
       }
       if (args['onProcess'] is Future<dynamic> Function()) {
@@ -136,8 +139,134 @@ class _QrProcessingScreenState extends State<QrProcessingScreen> {
         executionFailed = true;
         executionError = e;
       }
-    } else {
+    } else if (shouldFail == false && (widget.shouldFail == false || (args is Map && args['shouldFail'] == false))) {
+      // Explicit success test/mock case
       await _waitDuration(widget.processingDuration);
+      shouldFail = false;
+      processResult = true;
+    } else {
+      // Connect to live QrService
+      final delayFuture = _waitDuration(widget.processingDuration);
+      if (qrData == null || qrData.trim().isEmpty) {
+        await delayFuture;
+        shouldFail = true;
+        failureTitle ??= 'QR Code Expired';
+        failureMessage ??=
+            'This code is no longer valid or not\nrecognized by the system.';
+      } else {
+        try {
+          String candidateToken = qrData.trim();
+          String? candidateCardNumber;
+          String? candidatePatientId;
+
+          // Support Universal Canonical QR Contract: JSON, Token string, or Card Number
+          if (candidateToken.startsWith('{') && candidateToken.endsWith('}')) {
+            try {
+              final decoded = jsonDecode(candidateToken) as Map<String, dynamic>;
+              if (decoded.containsKey('token')) candidateToken = decoded['token']?.toString() ?? candidateToken;
+              if (decoded.containsKey('cardNumber')) candidateCardNumber = decoded['cardNumber']?.toString();
+              if (decoded.containsKey('patientId')) candidatePatientId = decoded['patientId']?.toString();
+            } catch (_) {}
+          } else if (candidateToken.startsWith('HC-') || candidateToken.startsWith('HV360-') || candidateToken.startsWith('CID-')) {
+            candidateCardNumber = candidateToken;
+          }
+
+          // Step 1: Verify via Enterprise QR Subsystem (/api/v1/qr/verify)
+          QrVerificationResult? verifyResult;
+          if (candidateToken.startsWith('HVQR-') || candidateCardNumber == null) {
+            try {
+              verifyResult = await QrService().verifyQrToken(candidateToken);
+            } catch (_) {}
+          }
+
+          if (verifyResult != null && verifyResult.isValid) {
+            final targetId = verifyResult.ownerId ?? verifyResult.entityId;
+            try {
+              final patientMap = await DoctorService().getPatientById(targetId);
+              if (patientMap.isNotEmpty) {
+                final firstName = patientMap['firstName'] ?? '';
+                final lastName = patientMap['lastName'] ?? '';
+                final fullName = ('$firstName $lastName').trim();
+                final dobStr = patientMap['dateOfBirth'] as String?;
+                int computedAge = 38;
+                if (dobStr != null && dobStr.isNotEmpty) {
+                  final dob = DateTime.tryParse(dobStr);
+                  if (dob != null) {
+                    final now = DateTime.now();
+                    computedAge = now.year - dob.year;
+                    if (now.month < dob.month || (now.month == dob.month && now.day < dob.day)) {
+                      computedAge--;
+                    }
+                  }
+                }
+                processResult = Patient(
+                  id: targetId,
+                  name: fullName.isNotEmpty ? fullName : 'CareID Patient',
+                  age: computedAge > 0 ? computedAge : 38,
+                  gender: patientMap['gender'] ?? 'Male',
+                  bloodGroup: patientMap['bloodGroup'] ?? 'O Positive',
+                  careId: patientMap['patientNumber'] ?? (verifyResult.entityId.length > 12 ? verifyResult.entityId.substring(0, 12) : verifyResult.entityId),
+                  allergies: (patientMap['allergies'] as List?)?.map((e) => e.toString()).toList() ?? const ['None Known'],
+                  chronicConditions: (patientMap['chronicConditions'] as List?)?.map((e) => e.toString()).toList() ?? const ['None Known'],
+                );
+              } else {
+                processResult = verifyResult;
+              }
+            } catch (_) {
+              processResult = verifyResult;
+            }
+            await delayFuture;
+            shouldFail = false;
+          } else if (candidateCardNumber != null || candidatePatientId != null) {
+            // Step 2: Dual Verification Fallback to Health Card Subsystem (/api/v1/health-cards/verify-qr)
+            final cardPayload = candidateCardNumber ?? candidateToken;
+            final cardVerifyResult = await QrService().verifyHealthCardQr(cardPayload);
+            final isValid = cardVerifyResult['isValid'] == true ||
+                cardVerifyResult['status'] == 'VERIFIED' ||
+                cardVerifyResult['status'] == 'VALID';
+
+            if (isValid) {
+              final details = cardVerifyResult['patientDetails'] as Map<String, dynamic>?;
+              final pNumber = details?['patientNumber'] ?? cardVerifyResult['cardNumber'] ?? cardPayload;
+              final fName = details?['firstName'] ?? 'CareID';
+              final lName = details?['lastName'] ?? 'Patient';
+              final dob = details?['dateOfBirth'] as String?;
+              int age = 38;
+              if (dob != null) {
+                final dt = DateTime.tryParse(dob);
+                if (dt != null) age = DateTime.now().year - dt.year;
+              }
+              processResult = Patient(
+                id: candidatePatientId ?? pNumber,
+                name: '$fName $lName'.trim(),
+                age: age,
+                gender: 'Specified',
+                bloodGroup: details?['bloodGroup'] ?? 'O+',
+                careId: pNumber,
+                allergies: const ['None Known'],
+                chronicConditions: const ['None Known'],
+              );
+              await delayFuture;
+              shouldFail = false;
+            } else {
+              await delayFuture;
+              shouldFail = true;
+              failureTitle = 'Invalid Health Card';
+              failureMessage = cardVerifyResult['message']?.toString() ?? 'Card is inactive, expired or invalid.';
+            }
+          } else {
+            await delayFuture;
+            shouldFail = true;
+            failureTitle ??= 'QR Code Expired';
+            failureMessage ??= verifyResult?.failureReason ?? 'This code is no longer valid or not\nrecognized by the system.';
+          }
+        } catch (e) {
+          await delayFuture;
+          shouldFail = true;
+          failureTitle ??= 'QR Code Expired';
+          failureMessage ??= 'This code is no longer valid or not\nrecognized by the system.';
+        }
+      }
     }
 
     if (!mounted || _hasNavigated) return;
@@ -171,25 +300,7 @@ class _QrProcessingScreenState extends State<QrProcessingScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFFF8F9FA),
       appBar: _buildTopAppBar(context),
-      bottomNavigationBar: AppBottomNav(
-        currentIndex: 0, // Home tab active as shown in Figma
-        onTap: (index) {
-          switch (index) {
-            case 0:
-              Navigator.pushNamed(context, AppRoutes.dashboard);
-              break;
-            case 1:
-              Navigator.pushNamed(context, AppRoutes.patientDirectory);
-              break;
-            case 2:
-              Navigator.pushNamed(context, AppRoutes.appointmentsOverview);
-              break;
-            case 3:
-              Navigator.pushNamed(context, AppRoutes.doctorProfile);
-              break;
-          }
-        },
-      ),
+      bottomNavigationBar: const AppBottomNav(currentIndex: 0),
       body: Container(
         width: double.infinity,
         height: double.infinity,

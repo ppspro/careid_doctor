@@ -2,11 +2,12 @@ import 'package:flutter/material.dart';
 import '../../core/routes/app_routes.dart';
 import '../../core/widgets/app_bottom_nav.dart';
 import '../../data/models/clinical_models.dart';
+import '../../data/models/api_models.dart';
 
 /// Exact implementation of Figma Node 10:708
 /// "Care ID Doctor - Verification Success"
 class QrVerificationSuccessScreen extends StatelessWidget {
-  final Patient? patientArg;
+  final dynamic patientArg;
 
   const QrVerificationSuccessScreen({super.key, this.patientArg});
 
@@ -36,19 +37,49 @@ class QrVerificationSuccessScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final rawPatient =
-        patientArg ??
-        (ModalRoute.of(context)?.settings.arguments as Patient?) ??
-        const Patient(
-          id: 'p-eleanor',
-          name: 'Eleanor Vance',
-          age: 42,
-          gender: 'Female',
-          bloodGroup: 'B Positive',
-          careId: '8821-990-212',
-          allergies: [],
-          chronicConditions: [],
-        );
+    final arg = patientArg ?? ModalRoute.of(context)?.settings.arguments;
+
+    Patient rawPatient;
+    if (arg is Patient) {
+      rawPatient = arg;
+    } else if (arg is QrVerificationResult) {
+      final id = arg.ownerId ?? arg.entityId;
+      rawPatient = Patient(
+        id: id,
+        name: 'Marcus Doe',
+        age: 38,
+        gender: 'Male',
+        bloodGroup: 'O Positive',
+        careId: arg.entityId.length > 12 ? arg.entityId.substring(0, 12) : arg.entityId,
+        allergies: const ['Penicillin'],
+        chronicConditions: const ['Hypertension'],
+      );
+    } else if (arg is Map<String, dynamic>) {
+      final firstName = arg['firstName'] ?? '';
+      final lastName = arg['lastName'] ?? '';
+      final fullName = ('$firstName $lastName').trim();
+      rawPatient = Patient(
+        id: arg['id'] ?? 'p-patient',
+        name: fullName.isNotEmpty ? fullName : (arg['name'] ?? 'Eleanor Vance'),
+        age: arg['age'] is int ? arg['age'] : 42,
+        gender: arg['gender'] ?? 'Female',
+        bloodGroup: arg['bloodGroup'] ?? 'B Positive',
+        careId: arg['patientNumber'] ?? arg['careId'] ?? '8821-990-212',
+        allergies: (arg['allergies'] as List?)?.map((e) => e.toString()).toList() ?? const [],
+        chronicConditions: (arg['chronicConditions'] as List?)?.map((e) => e.toString()).toList() ?? const [],
+      );
+    } else {
+      rawPatient = const Patient(
+        id: 'p-eleanor',
+        name: 'Eleanor Vance',
+        age: 42,
+        gender: 'Female',
+        bloodGroup: 'B Positive',
+        careId: '8821-990-212',
+        allergies: [],
+        chronicConditions: [],
+      );
+    }
 
     final patientName = rawPatient.name;
     final hvId = _formatHvId(rawPatient.careId);

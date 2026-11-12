@@ -1,5 +1,8 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import '../../core/routes/app_routes.dart';
+import '../../data/models/api_models.dart';
+import '../../data/services/careid_api_services.dart';
 
 /// Screen 3 — OCR Review
 /// Pixel-accurate implementation of Figma Frame: Node `10:2728` (CAREID-AIO-FIGMA)
@@ -20,6 +23,21 @@ class _OcrReviewScreenState extends State<OcrReviewScreen> {
 
   bool _isEditingEnabled = true;
   double _zoomScale = 1.0;
+  String? _jobId;
+  String? _filePath;
+  bool _isSubmitting = false;
+
+  String _patientNameConfidence = '98% Match';
+  Color _patientNameColor = const Color(0xFF006971);
+  String _vaultIdConfidence = '99% Match';
+  Color _vaultIdColor = const Color(0xFF006971);
+  String _labNameConfidence = '65% Match';
+  Color _labNameColor = const Color(0xFFB3261E);
+  bool _labNameWarning = true;
+  String _testDateConfidence = '82% Match';
+  Color _testDateColor = const Color(0xFFA46000);
+  String _notesConfidence = '91% Match';
+  Color _notesColor = const Color(0xFF006971);
 
   @override
   void initState() {
@@ -32,6 +50,17 @@ class _OcrReviewScreenState extends State<OcrReviewScreen> {
       text:
           'Elevated LDL cholesterol levels noted. Patient advised to modify diet and repeat lipid panel in 6 months.',
     );
+  }
+
+  (String, Color, bool) _confidenceStyle(double confidence) {
+    final pct = (confidence * 100).round();
+    if (confidence >= 0.85) {
+      return ('$pct% Match', const Color(0xFF006971), false);
+    } else if (confidence >= 0.70) {
+      return ('$pct% Match', const Color(0xFFA46000), false);
+    } else {
+      return ('$pct% Match', const Color(0xFFB3261E), true);
+    }
   }
 
   @override
@@ -54,6 +83,37 @@ class _OcrReviewScreenState extends State<OcrReviewScreen> {
       if (args['notes'] != null) {
         _notesController.text = args['notes'];
       }
+      if (args['jobId'] != null) {
+        _jobId = args['jobId'];
+      }
+      if (args['filePath'] != null) {
+        _filePath = args['filePath'];
+      }
+      if (args['fields'] is List) {
+        for (final item in (args['fields'] as List)) {
+          if (item is OcrExtractedField) {
+            final fName = item.fieldName.toLowerCase();
+            final (badgeText, badgeColor, isWarn) = _confidenceStyle(item.confidence);
+            if (fName.contains('name') || fName.contains('patient')) {
+              _patientNameConfidence = badgeText;
+              _patientNameColor = badgeColor;
+            } else if (fName.contains('vault') || fName.contains('id')) {
+              _vaultIdConfidence = badgeText;
+              _vaultIdColor = badgeColor;
+            } else if (fName.contains('lab') || fName.contains('facility')) {
+              _labNameConfidence = badgeText;
+              _labNameColor = badgeColor;
+              _labNameWarning = isWarn;
+            } else if (fName.contains('date')) {
+              _testDateConfidence = badgeText;
+              _testDateColor = badgeColor;
+            } else if (fName.contains('diag') || fName.contains('note') || fName.contains('result')) {
+              _notesConfidence = badgeText;
+              _notesColor = badgeColor;
+            }
+          }
+        }
+      }
     }
   }
 
@@ -67,7 +127,22 @@ class _OcrReviewScreenState extends State<OcrReviewScreen> {
     super.dispose();
   }
 
-  void _onApproveAll() {
+  Future<void> _onApproveAll() async {
+    if (_isSubmitting) return;
+    setState(() => _isSubmitting = true);
+
+    if (_jobId != null && _jobId!.isNotEmpty && _jobId != 'job-default') {
+      try {
+        await OcrService().submitReview(
+          _jobId!,
+          reviewStatus: 'APPROVED',
+          reviewNotes: 'Verified and approved by doctor: ${_patientNameController.text}',
+        );
+      } catch (_) {}
+    }
+
+    if (!mounted) return;
+    setState(() => _isSubmitting = false);
     Navigator.pushNamed(
       context,
       AppRoutes.uploadSuccess,
@@ -263,33 +338,38 @@ class _OcrReviewScreenState extends State<OcrReviewScreen> {
                     child: Transform.scale(
                       scale: _zoomScale,
                       child: Center(
-                        child: Image.asset(
-                          'assets/images/ocr_document_preview.png',
-                          fit: BoxFit.contain,
-                          errorBuilder: (context, error, stackTrace) => Center(
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                const Icon(
-                                  Icons.description_outlined,
-                                  size: 48,
-                                  color: Color(0xFF7A7583),
-                                ),
-                                const SizedBox(height: 8),
-                                Text(
-                                  'Scanned Lab Document Preview',
-                                  style: TextStyle(
-                                    fontFamily: 'Plus Jakarta Sans',
-                                    fontSize: 13,
-                                    color: const Color(
-                                      0xFF494552,
-                                    ).withValues(alpha: 0.8),
+                        child: _filePath != null && File(_filePath!).existsSync()
+                            ? Image.file(
+                                File(_filePath!),
+                                fit: BoxFit.contain,
+                              )
+                            : Image.asset(
+                                'assets/images/ocr_document_preview.png',
+                                fit: BoxFit.contain,
+                                errorBuilder: (context, error, stackTrace) => Center(
+                                  child: Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      const Icon(
+                                        Icons.description_outlined,
+                                        size: 48,
+                                        color: Color(0xFF7A7583),
+                                      ),
+                                      const SizedBox(height: 8),
+                                      Text(
+                                        'Scanned Lab Document Preview',
+                                        style: TextStyle(
+                                          fontFamily: 'Plus Jakarta Sans',
+                                          fontSize: 13,
+                                          color: const Color(
+                                            0xFF494552,
+                                          ).withValues(alpha: 0.8),
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
-                              ],
-                            ),
-                          ),
-                        ),
+                              ),
                       ),
                     ),
                   ),
@@ -405,49 +485,49 @@ class _OcrReviewScreenState extends State<OcrReviewScreen> {
             ),
             const SizedBox(height: 20),
 
-            // Field 1: Patient Name (Node 10:2751) - High confidence
+            // Field 1: Patient Name (Node 10:2751) - Dynamic confidence
             _buildExtractedField(
               label: 'Patient Name',
-              matchText: '98% Match',
-              matchColor: const Color(0xFF006971),
+              matchText: _patientNameConfidence,
+              matchColor: _patientNameColor,
               controller: _patientNameController,
             ),
             const SizedBox(height: 18),
 
-            // Field 2: CareID Vault (Node 10:2759) - High confidence
+            // Field 2: CareID Vault (Node 10:2759) - Dynamic confidence
             _buildExtractedField(
               label: 'CareID Vault',
-              matchText: '99% Match',
-              matchColor: const Color(0xFF006971),
+              matchText: _vaultIdConfidence,
+              matchColor: _vaultIdColor,
               controller: _vaultIdController,
             ),
             const SizedBox(height: 18),
 
-            // Field 3: Laboratory Name (Node 10:2767) - Low confidence warning
+            // Field 3: Laboratory Name (Node 10:2767) - Dynamic confidence
             _buildExtractedField(
               label: 'Laboratory Name',
-              matchText: '65% Match',
-              matchColor: const Color(0xFFB3261E),
+              matchText: _labNameConfidence,
+              matchColor: _labNameColor,
               controller: _labNameController,
-              isWarning: true,
+              isWarning: _labNameWarning,
             ),
             const SizedBox(height: 18),
 
-            // Field 4: Test Date (Node 10:2779) - Medium confidence
+            // Field 4: Test Date (Node 10:2779) - Dynamic confidence
             _buildExtractedField(
               label: 'Test Date',
-              matchText: '82% Match',
-              matchColor: const Color(0xFFA46000),
+              matchText: _testDateConfidence,
+              matchColor: _testDateColor,
               controller: _testDateController,
-              borderColor: const Color(0xFFA46000),
+              borderColor: _testDateColor == const Color(0xFF006971) ? null : _testDateColor,
             ),
             const SizedBox(height: 18),
 
             // Field 5: Extracted Diagnosis / Notes (Node 10:2787)
             _buildExtractedField(
               label: 'Extracted Diagnosis/Notes',
-              matchText: '91% Match',
-              matchColor: const Color(0xFF006971),
+              matchText: _notesConfidence,
+              matchColor: _notesColor,
               controller: _notesController,
               maxLines: 3,
             ),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../core/routes/app_routes.dart';
 import '../../data/models/clinical_models.dart';
+import '../../data/services/careid_api_services.dart';
 
 /// Prescription Item data model representing a prescribed medication.
 class PrescriptionItem {
@@ -866,8 +867,26 @@ class _PrescriptionBuilderScreenState extends State<PrescriptionBuilderScreen> {
                       border: InputBorder.none,
                       isDense: true,
                     ),
-                    onSubmitted: (query) {
-                      if (query.isNotEmpty) {
+                    onSubmitted: (query) async {
+                      if (query.trim().isNotEmpty) {
+                        try {
+                          final results = await CptService().searchCpt(query.trim());
+                          if (results.isNotEmpty && mounted) {
+                            final first = results.first;
+                            final name = first['name']?.toString() ?? query;
+                            setState(() {
+                              _medicineNameController.text = name;
+                            });
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text('Found catalog item: $name'),
+                                duration: const Duration(seconds: 1),
+                                backgroundColor: const Color(0xFF28006D),
+                              ),
+                            );
+                            return;
+                          }
+                        } catch (_) {}
                         setState(() {
                           _medicineNameController.text = query;
                         });

@@ -1,3 +1,8 @@
+import 'package:image_picker/image_picker.dart';
+import '../../core/network/api_client.dart';
+import '../../data/services/careid_api_services.dart';
+import '../../core/widgets/app_bottom_nav.dart';
+import '../../data/models/api_models.dart';
 import 'package:flutter/material.dart';
 import '../../core/routes/app_routes.dart';
 
@@ -12,11 +17,51 @@ class UploadCenterScreen extends StatefulWidget {
 }
 
 class _UploadCenterScreenState extends State<UploadCenterScreen> {
+  List<OcrJobItem> _liveOcrJobs = [];
+  final ImagePicker _picker = ImagePicker();
+
+  @override
+  void initState() {
+    super.initState();
+    _fetchLiveOcrJobs();
+  }
+
+  Future<void> _fetchLiveOcrJobs() async {
+    try {
+      final jobs = await OcrService().getOcrJobs();
+      if (mounted) {
+        setState(() {
+          _liveOcrJobs = jobs;
+        });
+      }
+    } catch (_) {}
+  }
+
   final String _patientName = 'John Doe';
   final String _patientId = 'ID: HV-9824 • DOB: 12/05/1980';
+  final String _patientProfileId = '787e5187-7859-4320-bb1a-465a57dd086a';
   final String _patientInitials = 'JD';
 
-  void _startOcrWorkflow(String documentType) {
+  Future<void> _startOcrWorkflow(String documentType, {ImageSource? source}) async {
+    String? localFilePath;
+    if (source != null && !ApiClient.isTestEnvironment) {
+      try {
+        final pickedFile = await _picker.pickImage(
+          source: source,
+          imageQuality: 90,
+        );
+        if (pickedFile == null) return;
+        localFilePath = pickedFile.path;
+      } catch (e) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to access camera/gallery: $e')),
+        );
+        return;
+      }
+    }
+
+    if (!mounted) return;
     Navigator.pushNamed(
       context,
       AppRoutes.ocrProcessing,
@@ -24,8 +69,10 @@ class _UploadCenterScreenState extends State<UploadCenterScreen> {
         'documentType': documentType,
         'patientName': _patientName,
         'patientId': _patientId,
+        'patientProfileId': _patientProfileId,
+        'filePath': localFilePath,
       },
-    );
+    ).then((_) => _fetchLiveOcrJobs());
   }
 
   @override
@@ -94,9 +141,9 @@ class _UploadCenterScreenState extends State<UploadCenterScreen> {
 
           // Bottom Navigation Shell (Node 10:2703)
           Positioned(
-            bottom: 22,
-            left: 20,
-            right: 20,
+            left: 0,
+            right: 0,
+            bottom: 0,
             child: _buildBottomNavShell(context),
           ),
         ],
@@ -312,7 +359,7 @@ class _UploadCenterScreenState extends State<UploadCenterScreen> {
           title: 'Scan with Camera',
           subtitle: 'Best for physical documents',
           icon: Icons.camera_alt_outlined,
-          onTap: () => _startOcrWorkflow('Camera Scan'),
+          onTap: () => _startOcrWorkflow('Camera Scan', source: ImageSource.camera),
         ),
         const SizedBox(height: 12),
 
@@ -321,7 +368,7 @@ class _UploadCenterScreenState extends State<UploadCenterScreen> {
           title: 'Upload from Gallery',
           subtitle: 'JPG, PNG images',
           icon: Icons.photo_library_outlined,
-          onTap: () => _startOcrWorkflow('Gallery Image'),
+          onTap: () => _startOcrWorkflow('Gallery Image', source: ImageSource.gallery),
         ),
         const SizedBox(height: 12),
 
@@ -330,7 +377,7 @@ class _UploadCenterScreenState extends State<UploadCenterScreen> {
           title: 'Import PDF',
           subtitle: 'Digital reports & files',
           icon: Icons.picture_as_pdf_outlined,
-          onTap: () => _startOcrWorkflow('PDF Document'),
+          onTap: () => _startOcrWorkflow('PDF Document', source: ImageSource.gallery),
         ),
       ],
     );
@@ -531,8 +578,23 @@ class _UploadCenterScreenState extends State<UploadCenterScreen> {
             ],
           ),
           child: Column(
-            children: [
-              // Item 1: CBC Blood Test Panel (Node 10:2640)
+            children: _liveOcrJobs.isNotEmpty
+                ? _liveOcrJobs.asMap().entries.map((entry) {
+                    final idx = entry.key;
+                    final job = entry.value;
+                    return _buildRecentUploadItem(
+                      title: job.documentType,
+                      subtitle: '${job.status} • ${job.createdAt ?? "Recent"}',
+                      icon: Icons.description_outlined,
+                      iconBg: const Color(0xFF006971).withValues(alpha: 0.1),
+                      iconColor: const Color(0xFF006971),
+                      isVerified: job.status == 'COMPLETED',
+                      isProcessing: job.status == 'PROCESSING',
+                      isLast: idx == _liveOcrJobs.length - 1,
+                    );
+                  }).toList()
+                : [
+                    // Item 1: CBC Blood Test Panel (Node 10:2640)
               _buildRecentUploadItem(
                 title: 'CBC Blood Test Panel',
                 subtitle: 'Today, 09:42 AM • PDF (2.4 MB)',
@@ -713,125 +775,6 @@ class _UploadCenterScreenState extends State<UploadCenterScreen> {
 
   // --- FLOATING BOTTOM NAVIGATION SHELL (Figma Node 10:2703) ---
   Widget _buildBottomNavShell(BuildContext context) {
-    return Container(
-      height: 74,
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(9999),
-        border: Border.all(
-          color: const Color(0xFFCBC4D4).withValues(alpha: 0.3),
-        ),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x1A000000),
-            blurRadius: 25,
-            offset: Offset(0, 10),
-          ),
-        ],
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-        children: [
-          // Home
-          _buildBottomNavItem(
-            icon: Icons.home_rounded,
-            label: 'Home',
-            isActive: false,
-            onTap: () => Navigator.pushNamedAndRemoveUntil(
-              context,
-              AppRoutes.dashboard,
-              (r) => false,
-            ),
-          ),
-
-          // Patients
-          _buildBottomNavItem(
-            icon: Icons.people_outline_rounded,
-            label: 'Patients',
-            isActive: false,
-            onTap: () =>
-                Navigator.pushNamed(context, AppRoutes.patientDirectory),
-          ),
-
-          // Center Scan / Action Button (Node 10:2715)
-          GestureDetector(
-            onTap: () => _startOcrWorkflow('Camera Scan'),
-            child: Container(
-              width: 56,
-              height: 56,
-              decoration: BoxDecoration(
-                color: const Color(0xFF5B14B8),
-                shape: BoxShape.circle,
-                border: Border.all(color: const Color(0xFFF8F9FF), width: 3),
-                boxShadow: const [
-                  BoxShadow(
-                    color: Color(0x335B14B8),
-                    blurRadius: 16,
-                    offset: Offset(0, 6),
-                  ),
-                ],
-              ),
-              alignment: Alignment.center,
-              child: const Icon(
-                Icons.document_scanner_rounded,
-                color: Colors.white,
-                size: 26,
-              ),
-            ),
-          ),
-
-          // Schedule
-          _buildBottomNavItem(
-            icon: Icons.calendar_today_outlined,
-            label: 'Schedule',
-            isActive: false,
-            onTap: () =>
-                Navigator.pushNamed(context, AppRoutes.appointmentsOverview),
-          ),
-
-          // Profile
-          _buildBottomNavItem(
-            icon: Icons.person_outline_rounded,
-            label: 'Profile',
-            isActive: false,
-            onTap: () => Navigator.pushNamed(context, AppRoutes.doctorProfile),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildBottomNavItem({
-    required IconData icon,
-    required String label,
-    required bool isActive,
-    required VoidCallback onTap,
-  }) {
-    final color = isActive ? const Color(0xFF006D76) : const Color(0xFF494552);
-    return Expanded(
-      child: InkWell(
-        borderRadius: BorderRadius.circular(9999),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 22, color: color),
-              const SizedBox(height: 2),
-              Text(
-                label,
-                style: TextStyle(
-                  fontFamily: 'Plus Jakarta Sans',
-                  fontSize: 10,
-                  fontWeight: isActive ? FontWeight.w700 : FontWeight.w400,
-                  color: color,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
+    return const AppBottomNav(currentIndex: 0);
   }
 }

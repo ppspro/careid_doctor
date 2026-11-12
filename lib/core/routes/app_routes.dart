@@ -1,4 +1,8 @@
+import 'package:flutter/material.dart';
+
 class AppRoutes {
+  static final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
+
   // Auth & Onboarding
   static const String splash = '/';
   static const String start = '/start';
@@ -13,6 +17,7 @@ class AppRoutes {
 
   // QR Scanning & Verification
   static const String cameraPermission = '/camera-permission';
+  static const String liveQrScanner = '/live-qr-scanner';
   static const String qrProcessing = '/qr-processing';
   static const String qrVerificationSuccess = '/qr-verification-success';
   static const String qrError = '/qr-error';

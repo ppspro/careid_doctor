@@ -1,3 +1,4 @@
+import '../../data/services/careid_api_services.dart';
 import 'package:flutter/material.dart';
 import '../../core/routes/app_routes.dart';
 import '../../core/widgets/app_bottom_nav.dart';
@@ -96,6 +97,70 @@ class _AppointmentsOverviewScreenState
         _searchQuery = _searchController.text.trim().toLowerCase();
       });
     });
+    _loadLiveAppointments();
+  }
+
+  Future<void> _loadLiveAppointments() async {
+    try {
+      final live = await AppointmentService().getMyAppointments();
+      if (live.isNotEmpty && mounted) {
+        final mapped = live.map((apt) {
+          final patientMap = apt.patientProfile ?? {};
+          final patientUser = patientMap['user'] as Map<String, dynamic>? ?? {};
+          final patientName = patientMap['fullName']?.toString() ??
+              patientUser['fullName']?.toString() ??
+              'Patient';
+          final patientId = apt.patientProfileId != null
+              ? '#${apt.patientProfileId!.substring(0, apt.patientProfileId!.length > 8 ? 8 : apt.patientProfileId!.length)}'
+              : '#HV-00000';
+          return _OverviewAppointmentItem(
+            id: apt.id,
+            patientName: patientName,
+            patientAge: '35y',
+            patientId: patientId,
+            avatarAsset: 'assets/images/patient_sterling.png',
+            status: apt.status.isNotEmpty ? apt.status : 'Confirmed',
+            statusBg: const Color(0xFF87F3FF),
+            statusTextColor: const Color(0xFF001F23),
+            leftBarColor: const Color(0xFF006971),
+            timeAndType: '${apt.startTime} (${apt.durationMinutes} min) • ${apt.type}',
+            facility: apt.facility?['name']?.toString() ?? 'CareID Medical Center',
+            complaintPrefix: 'Reason: ',
+            complaintText: apt.reason ?? 'General Consultation',
+            complaintIcon: Icons.medical_services_outlined,
+            tags: const [
+              _AppointmentTag(
+                label: 'Verified Patient',
+                bg: Color(0xFFEDEEEF),
+                textColor: Color(0xFF494552),
+                icon: Icons.verified_user_outlined,
+              ),
+            ],
+            secondaryActionLabel: 'Reschedule',
+            secondaryActionColor: const Color(0xFF006971),
+            rawAppointment: Appointment(
+              id: apt.id,
+              patient: Patient(
+                id: apt.patientProfileId ?? '',
+                name: patientName,
+                age: 35,
+                gender: 'Unknown',
+                bloodGroup: 'O+',
+                careId: patientId,
+              ),
+              time: apt.startTime,
+              date: apt.appointmentDate,
+              type: apt.type,
+              status: apt.status,
+            ),
+          );
+        }).toList();
+
+        setState(() {
+          _allItems = mapped;
+        });
+      }
+    } catch (_) {}
   }
 
   void _initAppointmentData() {

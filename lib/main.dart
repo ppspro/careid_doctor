@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'core/routes/app_routes.dart';
 import 'core/theme/app_theme.dart';
 
@@ -16,6 +18,7 @@ import 'features/dashboard/doctor_dashboard_screen.dart';
 
 // QR Scanning & Verification
 import 'features/qr_scan/camera_permission_screen.dart';
+import 'features/qr_scan/live_qr_scanner_screen.dart';
 import 'features/qr_scan/qr_processing_screen.dart';
 import 'features/qr_scan/qr_verification_success_screen.dart';
 import 'features/qr_scan/qr_error_screen.dart';
@@ -85,16 +88,53 @@ void main() {
   runApp(const CareIdDoctorApp());
 }
 
-class CareIdDoctorApp extends StatelessWidget {
+class CareIdDoctorApp extends StatefulWidget {
   const CareIdDoctorApp({super.key});
+
+  @override
+  State<CareIdDoctorApp> createState() => _CareIdDoctorAppState();
+}
+
+class _CareIdDoctorAppState extends State<CareIdDoctorApp> {
+  static const MethodChannel _navChannel =
+      MethodChannel('com.careid.doctor/navigation');
+
+  @override
+  void initState() {
+    super.initState();
+    _navChannel.setMethodCallHandler((call) async {
+      if (call.method == 'navigate') {
+        final route = call.arguments?['route'] as String?;
+        final rawArgs = call.arguments?['args'];
+        dynamic parsedArgs = rawArgs;
+        if (rawArgs is String && rawArgs.trim().startsWith('{')) {
+          try {
+            parsedArgs = jsonDecode(rawArgs);
+          } catch (_) {}
+        }
+        if (route != null && route.isNotEmpty) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            AppRoutes.navigatorKey.currentState?.pushNamed(
+              route,
+              arguments: parsedArgs,
+            );
+          });
+        }
+      }
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      navigatorKey: AppRoutes.navigatorKey,
       title: 'CAREiD Doctor',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
-      initialRoute: AppRoutes.splash,
+      initialRoute: (WidgetsBinding.instance.platformDispatcher.defaultRouteName.isNotEmpty &&
+              WidgetsBinding.instance.platformDispatcher.defaultRouteName != '/')
+          ? WidgetsBinding.instance.platformDispatcher.defaultRouteName
+          : AppRoutes.splash,
       routes: {
         // Auth & Onboarding
         AppRoutes.splash: (context) => const SplashScreen(),
@@ -110,6 +150,7 @@ class CareIdDoctorApp extends StatelessWidget {
 
         // QR Code Scanning & Access Verification
         AppRoutes.cameraPermission: (context) => const CameraPermissionScreen(),
+        AppRoutes.liveQrScanner: (context) => const LiveQrScannerScreen(),
         AppRoutes.qrProcessing: (context) => const QrProcessingScreen(),
         AppRoutes.qrVerificationSuccess: (context) =>
             const QrVerificationSuccessScreen(),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../core/routes/app_routes.dart';
+import '../../core/services/session_service.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -49,12 +50,18 @@ class _SplashScreenState extends State<SplashScreen>
     super.dispose();
   }
 
-  void _onSwipeComplete() {
+  Future<void> _onSwipeComplete() async {
     if (_isCompleted) return;
     setState(() {
       _isCompleted = true;
     });
-    Navigator.pushReplacementNamed(context, AppRoutes.start);
+    final isLoggedIn = await SessionService().isLoggedIn();
+    if (!mounted) return;
+    if (isLoggedIn) {
+      Navigator.pushReplacementNamed(context, AppRoutes.dashboard);
+    } else {
+      Navigator.pushReplacementNamed(context, AppRoutes.start);
+    }
   }
 
   @override
@@ -85,8 +92,8 @@ class _SplashScreenState extends State<SplashScreen>
     final double badgeTop = doctorTop + (doctorHeight * 0.8093);
     final double badgeLeft = (screenWidth - badgeWidth) / 2;
 
-    // Slider: in Figma, bottom is at 126px on 990px frame (12.7% of height)
-    final double sliderBottom = (screenHeight * 0.1273).clamp(
+    // Slider: in Figma, bottom is at 116px on 990px frame (Node 10:66)
+    final double sliderBottom = (screenHeight * (116.0 / 990.0)).clamp(
       mediaQuery.padding.bottom + 60.0,
       150.0,
     );
@@ -111,29 +118,6 @@ class _SplashScreenState extends State<SplashScreen>
             child: Stack(
               fit: StackFit.expand,
               children: [
-                // Top Header: "Doctor App" (Node 10:71, 10:72)
-                Positioned(
-                  top: safeTop,
-                  left: 20.0,
-                  child: ShaderMask(
-                    shaderCallback: (bounds) => const LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [Color(0xFF362449), Color(0xFF010102)],
-                    ).createShader(bounds),
-                    child: Text(
-                      'Doctor App',
-                      style: GoogleFonts.poppins(
-                        fontSize: 24,
-                        fontWeight: FontWeight.w700,
-                        fontStyle: FontStyle.italic,
-                        color: Colors.white,
-                        letterSpacing: -0.3,
-                      ),
-                    ),
-                  ),
-                ),
-
                 // Doctor Photo Illustration (Node 10:62)
                 Positioned(
                   top: doctorTop,
@@ -161,10 +145,10 @@ class _SplashScreenState extends State<SplashScreen>
 
                 // Bottom Action: Interactive "Swipe to start" Slider (Node 10:66)
                 Positioned(
-                  left: 16.0,
-                  right: 16.0,
+                  left: 19.0,
+                  right: 19.0,
                   bottom: sliderBottom,
-                  child: _buildSwipeSlider(screenWidth - 32.0),
+                  child: _buildSwipeSlider(screenWidth - 38.0),
                 ),
               ],
             ),
@@ -175,19 +159,20 @@ class _SplashScreenState extends State<SplashScreen>
   }
 
   Widget _buildSwipeSlider(double totalWidth) {
-    // Exact Figma specifications: h: 44px, rounded: 22px
-    const double sliderHeight = 44.0;
-    // Thumb: 40px circle with 2px inset on all sides
+    // Exact Figma specifications: h: 54px, rounded: 22px (Figma Node 10:66)
+    const double sliderHeight = 54.0;
+    // Thumb: 40px circle vertically centered (top: (54 - 40) / 2 = 7px) with 2px inset on left
     const double thumbSize = 40.0;
-    const double padding = 2.0;
-    final double rawMaxDrag = totalWidth - thumbSize - (padding * 2);
+    const double paddingX = 2.0;
+    const double paddingY = (sliderHeight - thumbSize) / 2; // 7.0px
+    final double rawMaxDrag = totalWidth - thumbSize - (paddingX * 2);
     final double maxDrag = rawMaxDrag > 0 ? rawMaxDrag : 0.0;
 
     return Container(
       width: totalWidth,
       height: sliderHeight,
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(sliderHeight / 2),
+        borderRadius: BorderRadius.circular(22.0),
         gradient: const LinearGradient(
           begin: Alignment.centerLeft,
           end: Alignment.centerRight,
@@ -209,7 +194,7 @@ class _SplashScreenState extends State<SplashScreen>
       child: Material(
         color: Colors.transparent,
         child: InkWell(
-          borderRadius: BorderRadius.circular(sliderHeight / 2),
+          borderRadius: BorderRadius.circular(22.0),
           onTap: _onSwipeComplete,
           child: Stack(
             alignment: Alignment.centerLeft,
@@ -231,9 +216,9 @@ class _SplashScreenState extends State<SplashScreen>
               // Draggable Thumb Button (Node 10:67, 10:68)
               Positioned(
                 left:
-                    padding +
+                    paddingX +
                     (maxDrag > 0 ? _dragPosition.clamp(0.0, maxDrag) : 0.0),
-                top: padding,
+                top: paddingY,
                 child: GestureDetector(
                   onHorizontalDragUpdate: (details) {
                     setState(() {

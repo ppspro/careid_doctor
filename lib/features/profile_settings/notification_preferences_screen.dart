@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
+import '../../core/widgets/app_bottom_nav.dart';
 import '../../core/routes/app_routes.dart';
+import '../../data/models/api_models.dart';
+import '../../data/services/careid_api_services.dart';
 
 /// Notification Preferences Screen — Pixel-perfect reproduction of Figma node 10:4025
 /// (CAREID-AIO-FIGMA)
@@ -35,15 +38,44 @@ class _NotificationPreferencesScreenState
   late bool _prescriptionAlerts;
   late bool _healthRecordUpdates;
 
+  final NotificationService _notificationService = NotificationService();
+
   @override
   void initState() {
     super.initState();
-    // Default initial states matching Figma Node 10:4025
     _emergencyAlerts = widget.initialEmergencyAlerts ?? true;
     _clinicalAlerts = widget.initialClinicalAlerts ?? true;
     _referralUpdates = widget.initialReferralUpdates ?? true;
     _prescriptionAlerts = widget.initialPrescriptionAlerts ?? true;
     _healthRecordUpdates = widget.initialHealthRecordUpdates ?? false;
+    _loadLivePreferences();
+  }
+
+  Future<void> _loadLivePreferences() async {
+    try {
+      final prefs = await _notificationService.getPreferences();
+      if (mounted) {
+        setState(() {
+          _emergencyAlerts = prefs.pushEnabled;
+          _clinicalAlerts = prefs.inAppEnabled;
+          _referralUpdates = prefs.emailEnabled;
+          _prescriptionAlerts = prefs.smsEnabled;
+        });
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _syncPreferences() async {
+    try {
+      await _notificationService.updatePreferences(
+        NotificationPreferencesModel(
+          pushEnabled: _emergencyAlerts,
+          inAppEnabled: _clinicalAlerts,
+          emailEnabled: _referralUpdates,
+          smsEnabled: _prescriptionAlerts,
+        ),
+      );
+    } catch (_) {}
   }
 
   @override
@@ -104,15 +136,7 @@ class _NotificationPreferencesScreenState
           ),
         ),
       ),
-      bottomNavigationBar: Container(
-        color: Colors.transparent,
-        child: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Center(heightFactor: 1.0, child: _buildBottomNav(context)),
-          ),
-        ),
-      ),
+      bottomNavigationBar: const AppBottomNav(currentIndex: 3),
     );
   }
 
@@ -318,6 +342,7 @@ class _NotificationPreferencesScreenState
             activeColor: const Color(0xFFBA1A1A), // Red active switch
             onChanged: (val) {
               setState(() => _emergencyAlerts = val);
+              _syncPreferences();
             },
           ),
 
@@ -333,6 +358,7 @@ class _NotificationPreferencesScreenState
             activeColor: const Color(0xFF28006D), // Purple active switch
             onChanged: (val) {
               setState(() => _clinicalAlerts = val);
+              _syncPreferences();
             },
           ),
         ],
@@ -411,6 +437,7 @@ class _NotificationPreferencesScreenState
             activeColor: const Color(0xFF28006D),
             onChanged: (val) {
               setState(() => _referralUpdates = val);
+              _syncPreferences();
             },
           ),
 
@@ -426,6 +453,7 @@ class _NotificationPreferencesScreenState
             activeColor: const Color(0xFF28006D),
             onChanged: (val) {
               setState(() => _prescriptionAlerts = val);
+              _syncPreferences();
             },
           ),
 
@@ -602,219 +630,4 @@ class _NotificationPreferencesScreenState
   // Dimensions: 351x82px pill
   // Items: Home, Patients, QR Scan (Elevated #5B14B8), Schedule, Profile (Selected #76F1FF)
   // ==========================================
-  Widget _buildBottomNav(BuildContext context) {
-    return Container(
-      width: 351,
-      height: 82,
-      decoration: BoxDecoration(
-        color: const Color(0xFFF3F4F5),
-        borderRadius: BorderRadius.circular(9999),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x14000000), // rgba(0,0,0,0.08)
-            offset: Offset(0, 4),
-            blurRadius: 16,
-          ),
-          BoxShadow(
-            color: Color(0x0A000000), // rgba(0,0,0,0.04)
-            offset: Offset(0, 1),
-            blurRadius: 4,
-          ),
-        ],
-      ),
-      child: Stack(
-        clipBehavior: Clip.none,
-        alignment: Alignment.center,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              // 1. Home / Dashboard
-              Expanded(
-                child: GestureDetector(
-                  onTap: () {
-                    Navigator.pushReplacementNamed(
-                      context,
-                      AppRoutes.dashboard,
-                    );
-                  },
-                  behavior: HitTestBehavior.opaque,
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: const [
-                      Icon(
-                        Icons.grid_view_rounded,
-                        size: 20,
-                        color: Color(0xFF494552),
-                      ),
-                      SizedBox(height: 2),
-                      Text(
-                        'Home',
-                        style: TextStyle(
-                          fontFamily: 'Plus Jakarta Sans',
-                          fontSize: 10,
-                          fontWeight: FontWeight.w500,
-                          color: Color(0xFF494552),
-                          height: 1.5,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-
-              // 2. Patients / Caseload
-              Expanded(
-                child: GestureDetector(
-                  onTap: () {
-                    Navigator.pushNamed(context, AppRoutes.patientDirectory);
-                  },
-                  behavior: HitTestBehavior.opaque,
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: const [
-                      Icon(
-                        Icons.people_outline_rounded,
-                        size: 20,
-                        color: Color(0xFF494552),
-                      ),
-                      SizedBox(height: 2),
-                      Text(
-                        'Patients',
-                        style: TextStyle(
-                          fontFamily: 'Plus Jakarta Sans',
-                          fontSize: 10,
-                          fontWeight: FontWeight.w500,
-                          color: Color(0xFF494552),
-                          height: 1.5,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-
-              // Center Spacer for elevated Action Button
-              const SizedBox(width: 56),
-
-              // 3. Schedule
-              Expanded(
-                child: GestureDetector(
-                  onTap: () {
-                    Navigator.pushNamed(
-                      context,
-                      AppRoutes.appointmentsOverview,
-                    );
-                  },
-                  behavior: HitTestBehavior.opaque,
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: const [
-                      Icon(
-                        Icons.calendar_today_outlined,
-                        size: 20,
-                        color: Color(0xFF494552),
-                      ),
-                      SizedBox(height: 2),
-                      Text(
-                        'Schedule',
-                        style: TextStyle(
-                          fontFamily: 'Plus Jakarta Sans',
-                          fontSize: 10,
-                          fontWeight: FontWeight.w500,
-                          color: Color(0xFF494552),
-                          height: 1.5,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-
-              // 4. Profile (Selected active cyan highlight #76F1FF)
-              Expanded(
-                child: GestureDetector(
-                  onTap: () {
-                    Navigator.pushReplacementNamed(
-                      context,
-                      AppRoutes.doctorProfile,
-                    );
-                  },
-                  behavior: HitTestBehavior.opaque,
-                  child: Center(
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 5,
-                      ),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF76F1FF), // Cyan active pill
-                        borderRadius: BorderRadius.circular(9999),
-                      ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: const [
-                          Icon(
-                            Icons.person_outline_rounded,
-                            size: 18,
-                            color: Color(0xFF006D76),
-                          ),
-                          SizedBox(height: 1),
-                          Text(
-                            'Profile',
-                            style: TextStyle(
-                              fontFamily: 'Plus Jakarta Sans',
-                              fontSize: 10,
-                              fontWeight: FontWeight.w600,
-                              color: Color(0xFF006D76),
-                              height: 1.5,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-
-          // Center Elevated Floating Action Button: QR Scanner (Node 10:4038)
-          Positioned(
-            top: -18,
-            child: GestureDetector(
-              onTap: () {
-                Navigator.pushNamed(context, AppRoutes.cameraPermission);
-              },
-              behavior: HitTestBehavior.opaque,
-              child: Container(
-                width: 64,
-                height: 64,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: const Color(0xFF5B14B8),
-                  border: Border.all(color: const Color(0xFFF8F9FF), width: 4),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Color(0x40000000), // rgba(0,0,0,0.25)
-                      offset: Offset(0, 12),
-                      blurRadius: 25,
-                      spreadRadius: -6,
-                    ),
-                  ],
-                ),
-                child: const Center(
-                  child: Icon(
-                    Icons.qr_code_scanner_rounded,
-                    size: 28,
-                    color: Colors.white,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }

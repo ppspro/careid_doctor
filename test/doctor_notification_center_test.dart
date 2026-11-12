@@ -168,7 +168,7 @@ void main() {
       // Scroll up slightly or tap Start Consultation which is fully visible
       final startConsultationBtn = find.text('Start Consultation');
       expect(startConsultationBtn, findsOneWidget);
-
+      await tester.ensureVisible(startConsultationBtn);
       await tester.tap(startConsultationBtn);
       await tester.pumpAndSettle();
 

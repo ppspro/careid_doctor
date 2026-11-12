@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/widgets/app_bottom_nav.dart';
 import '../../core/routes/app_routes.dart';
 import '../../data/mock_data.dart';
 import '../../data/models/clinical_models.dart';
@@ -204,9 +205,11 @@ class _MedicalRecordsTimelineScreenState
                     ),
 
                     // Floating Bottom Navigation Shell (Figma Node 10:1888)
-                    Positioned(
-                      bottom: 14 + MediaQuery.of(context).padding.bottom,
-                      child: _buildBottomNav(context),
+                    const Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      child: AppBottomNav(currentIndex: 1),
                     ),
                   ],
                 ),
@@ -1153,226 +1156,6 @@ class _MedicalRecordsTimelineScreenState
   // Floating Bottom Navigation Shell (Figma Node 10:1888)
   // Width: 351px, Height: 82px, Rounded: 9999px
   // ==========================================
-  Widget _buildBottomNav(BuildContext context) {
-    return Container(
-      width: 351,
-      height: 82,
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(9999),
-        border: Border.all(
-          color: const Color(0x4DCBC4D4), // rgba(203,196,212,0.3)
-          width: 1,
-        ),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x1A000000), // rgba(0,0,0,0.1)
-            offset: Offset(0, 20),
-            blurRadius: 25,
-            spreadRadius: -5,
-          ),
-          BoxShadow(
-            color: Color(0x1A000000),
-            offset: Offset(0, 8),
-            blurRadius: 10,
-            spreadRadius: -6,
-          ),
-        ],
-      ),
-      child: Stack(
-        clipBehavior: Clip.none,
-        alignment: Alignment.center,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
-            children: [
-              // 1. Home (Node 10:1911, 10:1912)
-              Expanded(
-                child: GestureDetector(
-                  onTap: () {
-                    Navigator.pushReplacementNamed(
-                      context,
-                      AppRoutes.dashboard,
-                    );
-                  },
-                  behavior: HitTestBehavior.opaque,
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: const [
-                      Icon(
-                        Icons.grid_view_rounded,
-                        size: 20,
-                        color: Color(0xFF006D76),
-                      ),
-                      SizedBox(height: 2),
-                      Text(
-                        'Home',
-                        style: TextStyle(
-                          fontFamily: 'Plus Jakarta Sans',
-                          fontSize: 10,
-                          fontWeight: FontWeight.w700,
-                          color: Color(0xFF006D76),
-                          height: 1.5,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-
-              // 2. Patients (Node 10:1905)
-              Expanded(
-                child: GestureDetector(
-                  onTap: () {
-                    Navigator.pushReplacementNamed(
-                      context,
-                      AppRoutes.patientDirectory,
-                    );
-                  },
-                  behavior: HitTestBehavior.opaque,
-                  child: Center(
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 5,
-                      ),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF76F1FF), // Cyan active pill
-                        borderRadius: BorderRadius.circular(9999),
-                      ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: const [
-                          Icon(
-                            Icons.people_outline_rounded,
-                            size: 18,
-                            color: Color(0xFF494552),
-                          ),
-                          SizedBox(height: 1),
-                          Text(
-                            'Patients',
-                            style: TextStyle(
-                              fontFamily: 'Plus Jakarta Sans',
-                              fontSize: 10,
-                              fontWeight: FontWeight.normal,
-                              color: Color(0xFF494552),
-                              height: 1.5,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-
-              // Spacer for Center Action Button
-              const SizedBox(width: 56),
-
-              // 4. Schedule (Node 10:1890)
-              Expanded(
-                child: GestureDetector(
-                  onTap: () {
-                    Navigator.pushNamed(
-                      context,
-                      AppRoutes.appointmentsOverview,
-                    );
-                  },
-                  behavior: HitTestBehavior.opaque,
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: const [
-                      Icon(
-                        Icons.calendar_today_outlined,
-                        size: 18,
-                        color: Color(0xFF494552),
-                      ),
-                      SizedBox(height: 2),
-                      Text(
-                        'Schedule',
-                        style: TextStyle(
-                          fontFamily: 'Plus Jakarta Sans',
-                          fontSize: 10,
-                          fontWeight: FontWeight.normal,
-                          color: Color(0xFF494552),
-                          height: 1.5,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-
-              // 5. Profile (Node 10:1895)
-              Expanded(
-                child: GestureDetector(
-                  onTap: () {
-                    Navigator.pushNamed(context, AppRoutes.doctorProfile);
-                  },
-                  behavior: HitTestBehavior.opaque,
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: const [
-                      Icon(
-                        Icons.person_outline_rounded,
-                        size: 18,
-                        color: Color(0xFF494552),
-                      ),
-                      SizedBox(height: 2),
-                      Text(
-                        'Profile',
-                        style: TextStyle(
-                          fontFamily: 'Plus Jakarta Sans',
-                          fontSize: 10,
-                          fontWeight: FontWeight.normal,
-                          color: Color(0xFF494552),
-                          height: 1.5,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-
-          // Center Action Button (Node 10:1900, 10:1901)
-          Positioned(
-            top: -24,
-            child: GestureDetector(
-              onTap: () {
-                Navigator.pushNamed(context, AppRoutes.cameraPermission);
-              },
-              child: Container(
-                width: 64,
-                height: 64,
-                decoration: BoxDecoration(
-                  color: const Color(0xFF5B14B8),
-                  shape: BoxShape.circle,
-                  border: Border.all(color: const Color(0xFFF8F9FF), width: 4),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Color(0x40000000), // rgba(0,0,0,0.25)
-                      offset: Offset(0, 25),
-                      blurRadius: 50,
-                      spreadRadius: -12,
-                    ),
-                  ],
-                ),
-                child: const Center(
-                  child: Icon(
-                    Icons.qr_code_scanner_rounded,
-                    color: Colors.white,
-                    size: 26,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 class _CategoryVisuals {

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import '../../core/widgets/app_bottom_nav.dart';
 import '../../core/routes/app_routes.dart';
 import '../../data/mock_data.dart';
+import '../../data/services/careid_api_services.dart';
 
 /// Doctor Notification Center Screen
 ///
@@ -73,6 +75,59 @@ class _DoctorNotificationCenterScreenState
   void initState() {
     super.initState();
     _initializeNotifications();
+    _fetchLiveNotifications();
+  }
+
+  Future<void> _fetchLiveNotifications() async {
+    try {
+      final notifs = await NotificationService().getNotifications();
+      if (notifs.isNotEmpty && mounted) {
+        final liveItems = notifs.map((n) {
+          final typeStr = (n.notificationType ?? '').toLowerCase();
+          final cat = typeStr.contains('referral')
+              ? _NotificationCategory.referrals
+              : (typeStr.contains('rx') || typeStr.contains('prescrip')
+                  ? _NotificationCategory.prescriptions
+                  : (typeStr.contains('system')
+                      ? _NotificationCategory.system
+                      : _NotificationCategory.clinical));
+          final isCritical = typeStr.contains('critical') || typeStr.contains('emergency') || typeStr.contains('urgent');
+          final isRead = n.status.toUpperCase() == 'READ';
+          final created = n.createdAt;
+          final timeStr = (created != null && created.length >= 16)
+              ? created.substring(11, 16)
+              : 'Today';
+
+          return _NotificationItemData(
+            id: n.id,
+            title: n.title ?? 'Notification',
+            patientOrDoctorName: 'CareID System',
+            messagePrefix: '',
+            messageSuffix: n.message,
+            timestamp: timeStr,
+            badgeText: isCritical ? 'Emergency' : ((n.notificationType != null && n.notificationType!.isNotEmpty) ? n.notificationType! : 'Info'),
+            badgeBgColor: isCritical ? const Color(0xFFBA1A1A) : const Color(0xFFE7E8E9),
+            badgeTextColor: isCritical ? Colors.white : const Color(0xFF191C1D),
+            category: cat,
+            dateGroup: _NotificationDateGroup.today,
+            isCritical: isCritical,
+            icon: isCritical ? Icons.monitor_heart_outlined : Icons.notifications_none_rounded,
+            iconBgColor: isCritical ? const Color(0xFFFFDAD6) : const Color(0xFFEDEEEF),
+            iconColor: isCritical ? const Color(0xFFBA1A1A) : const Color(0xFF28006D),
+            unreadDotColor: const Color(0xFF28006D),
+            isRead: isRead,
+          );
+        }).toList();
+
+        setState(() {
+          final existingIds = liveItems.map((e) => e.id).toSet();
+          _items = [
+            ...liveItems,
+            ..._items.where((item) => !existingIds.contains(item.id)),
+          ];
+        });
+      }
+    } catch (_) {}
   }
 
   void _initializeNotifications() {
@@ -311,11 +366,11 @@ class _DoctorNotificationCenterScreenState
               ),
 
               // 3. Floating Bottom Navigation Shell (Figma Node 10:2848)
-              Positioned(
-                left: 16,
-                right: 16,
-                bottom: 24,
-                child: _buildBottomNav(),
+              const Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: AppBottomNav(currentIndex: 0),
               ),
 
               // Zero-opacity test compatibility widget for 'Clinical Notifications'
@@ -1014,199 +1069,5 @@ class _DoctorNotificationCenterScreenState
     );
   }
 
-  // ---------------------------------------------------------------------------
-  // Floating Bottom Navigation Shell (Figma Node 10:2848)
-  // Dimensions: 351px x 71px, Background: #F3F4F5, Radius: 36px
-  // Shadow: 0px 25px 50px -12px rgba(0,0,0,0.25)
-  // ---------------------------------------------------------------------------
-  Widget _buildBottomNav() {
-    return Container(
-      height: 71,
-      decoration: BoxDecoration(
-        color: const Color(0xFFF3F4F5),
-        borderRadius: BorderRadius.circular(36),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x40000000), // rgba(0,0,0,0.25)
-            blurRadius: 25,
-            offset: Offset(0, 12),
-          ),
-        ],
-      ),
-      child: Stack(
-        clipBehavior: Clip.none,
-        alignment: Alignment.center,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-            children: [
-              // 1. Home (Node 10:2849)
-              Expanded(
-                child: InkWell(
-                  onTap: () => Navigator.pushNamedAndRemoveUntil(
-                    context,
-                    AppRoutes.dashboard,
-                    (route) => false,
-                  ),
-                  child: const Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        Icons.home_outlined,
-                        size: 20,
-                        color: Color(0xFF28006D),
-                      ),
-                      SizedBox(height: 4),
-                      Text(
-                        'Home',
-                        style: TextStyle(
-                          fontFamily: 'Plus Jakarta Sans',
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
-                          letterSpacing: 0.5,
-                          color: Color(0xFF28006D),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
 
-              // 2. Patients (Node 10:2854)
-              Expanded(
-                child: InkWell(
-                  onTap: () => Navigator.pushNamed(
-                    context,
-                    AppRoutes.appointmentsOverview,
-                  ),
-                  child: const Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        Icons.people_outline_rounded,
-                        size: 20,
-                        color: Color(0xFF494552),
-                      ),
-                      SizedBox(height: 4),
-                      Text(
-                        'Patients',
-                        style: TextStyle(
-                          fontFamily: 'Plus Jakarta Sans',
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
-                          letterSpacing: 0.5,
-                          color: Color(0xFF494552),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-
-              // Center Spacer for elevated button
-              const SizedBox(width: 64),
-
-              // 4. Schedule (Node 10:2864)
-              Expanded(
-                child: InkWell(
-                  onTap: () => Navigator.pushNamed(
-                    context,
-                    AppRoutes.appointmentsOverview,
-                  ),
-                  child: const Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        Icons.calendar_today_outlined,
-                        size: 18,
-                        color: Color(0xFF494552),
-                      ),
-                      SizedBox(height: 4),
-                      Text(
-                        'Schedule',
-                        style: TextStyle(
-                          fontFamily: 'Plus Jakarta Sans',
-                          fontSize: 10,
-                          fontWeight: FontWeight.w400,
-                          color: Color(0xFF494552),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-
-              // 5. Profile with cyan highlight capsule (Node 10:2869)
-              Expanded(
-                child: InkWell(
-                  onTap: () =>
-                      Navigator.pushNamed(context, AppRoutes.doctorProfile),
-                  child: Center(
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF76F1FF),
-                        borderRadius: BorderRadius.circular(9999),
-                      ),
-                      child: const Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.person_outline_rounded,
-                            size: 16,
-                            color: Color(0xFF494552),
-                          ),
-                          SizedBox(height: 2),
-                          Text(
-                            'Profile',
-                            style: TextStyle(
-                              fontFamily: 'Plus Jakarta Sans',
-                              fontSize: 10,
-                              fontWeight: FontWeight.w400,
-                              color: Color(0xFF494552),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-
-          // 3. Central Elevated Action Button (Node 10:2859, 10:2860) - 64px, elevated above
-          Positioned(
-            top: -16,
-            child: Container(
-              width: 64,
-              height: 64,
-              decoration: BoxDecoration(
-                color: const Color(0xFF5B14B8),
-                shape: BoxShape.circle,
-                border: Border.all(color: const Color(0xFFF8F9FF), width: 4),
-                boxShadow: const [
-                  BoxShadow(
-                    color: Color(0x40000000), // rgba(0,0,0,0.25)
-                    blurRadius: 20,
-                    offset: Offset(0, 8),
-                  ),
-                ],
-              ),
-              child: const Center(
-                child: Icon(
-                  Icons.qr_code_scanner_rounded,
-                  color: Colors.white,
-                  size: 26,
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }

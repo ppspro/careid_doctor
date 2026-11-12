@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../core/routes/app_routes.dart';
+import '../../data/services/careid_api_services.dart';
 
 /// Support & Application Info Screen — Pixel-perfect reproduction of Figma node 10:4141
 /// (CAREID-AIO-FIGMA)
@@ -886,6 +887,9 @@ class _SupportAppInfoScreenState extends State<SupportAppInfoScreen> {
                         AppRoutes.login,
                         (route) => false,
                       );
+                      try {
+                        AuthService().logout();
+                      } catch (_) {}
                     },
                     style: ElevatedButton.styleFrom(
                       backgroundColor: const Color(0xFFBA1A1A),

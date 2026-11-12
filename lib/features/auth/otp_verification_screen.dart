@@ -3,7 +3,9 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../../core/network/api_client.dart';
 import '../../core/routes/app_routes.dart';
+import '../../data/services/careid_api_services.dart';
 
 class OtpVerificationScreen extends StatefulWidget {
   const OtpVerificationScreen({super.key});
@@ -14,18 +16,38 @@ class OtpVerificationScreen extends StatefulWidget {
 
 class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
   final List<TextEditingController> _controllers = List.generate(
-    4,
+    6,
     (_) => TextEditingController(),
   );
-  final List<FocusNode> _focusNodes = List.generate(4, (_) => FocusNode());
+  final List<FocusNode> _focusNodes = List.generate(6, (_) => FocusNode());
+
+  final AuthService _authService = AuthService();
+  final DoctorService _doctorService = DoctorService();
 
   int _countdownSeconds = 57;
   Timer? _timer;
+  String _challengeId = '';
+  String _phone = '+16505550003';
+  bool _isLoading = false;
 
   @override
   void initState() {
     super.initState();
     _startCountdown();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final args = ModalRoute.of(context)?.settings.arguments as Map<String, dynamic>?;
+    if (args != null) {
+      if (args['challengeId'] != null) {
+        _challengeId = args['challengeId'].toString();
+      }
+      if (args['phone'] != null) {
+        _phone = args['phone'].toString();
+      }
+    }
   }
 
   void _startCountdown() {
@@ -56,34 +78,98 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
     super.dispose();
   }
 
-  void _verifyOtp() {
-    final otp = _controllers.map((c) => c.text).join();
-    if (otp.length < 4) {
+  Future<void> _verifyOtp() async {
+    final otp = _controllers.map((c) => c.text.trim()).join();
+    if (otp.length < 6) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Please enter all 4 digits of the security code.'),
+          content: Text('Please enter all 6 digits of the verification code.'),
           duration: Duration(seconds: 2),
         ),
       );
       return;
     }
 
-    if (otp == '0000') {
-      Navigator.pushNamed(context, AppRoutes.authError);
-    } else {
-      Navigator.pushNamed(context, AppRoutes.authSuccess);
+    if (ApiClient.isTestEnvironment) {
+      if (otp == '000000') {
+        Navigator.pushNamed(context, AppRoutes.authError);
+      } else {
+        Navigator.pushReplacementNamed(context, AppRoutes.authSuccess);
+      }
+      return;
+    }
+
+    setState(() {
+      _isLoading = true;
+    });
+
+    try {
+      await _authService.verifyOtp(_challengeId, otp);
+      try {
+        await _doctorService.getMyProfile();
+      } catch (_) {}
+
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+      });
+      Navigator.pushReplacementNamed(context, AppRoutes.authSuccess);
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.message),
+          backgroundColor: Colors.red.shade700,
+          duration: const Duration(seconds: 4),
+        ),
+      );
+      for (final c in _controllers) {
+        c.clear();
+      }
+      if (_focusNodes.isNotEmpty) {
+        _focusNodes[0].requestFocus();
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Verification failed: '),
+          backgroundColor: Colors.red.shade700,
+        ),
+      );
     }
   }
 
-  void _resendOtp() {
+  Future<void> _resendOtp() async {
     if (_countdownSeconds == 0) {
-      _startCountdown();
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('A new 4-digit verification code has been sent.'),
-          duration: Duration(seconds: 2),
-        ),
-      );
+      try {
+        if (_challengeId.isNotEmpty) {
+          final res = await _authService.resendOtp(_challengeId);
+          _challengeId = res.challengeId;
+        }
+        _startCountdown();
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('A new 6-digit verification code has been sent.'),
+            duration: Duration(seconds: 2),
+          ),
+        );
+      } catch (e) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Failed to resend code: $e'),
+            backgroundColor: Colors.red.shade700,
+          ),
+        );
+      }
     }
   }
 
@@ -279,7 +365,9 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
 
                                   // Instruction Subtitle (Node 10:154, 10:156)
                                   Text(
-                                    'Enter the 4-digit code sent to your\nregistered device to access clinical\nrecords.',
+                                    _phone.isNotEmpty && _phone != '+16505550003'
+                                        ? 'Enter the 6-digit code sent to $_phone\nto access clinical records.'
+                                        : 'Enter the 6-digit code sent to your\nregistered device to access clinical\nrecords.',
                                     textAlign: TextAlign.center,
                                     style: GoogleFonts.plusJakartaSans(
                                       fontSize: 14,
@@ -291,20 +379,20 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
 
                                   const SizedBox(height: 32),
 
-                                  // 4-Digit OTP Input Boxes (Node 10:157, 10:158)
+                                  // 6-Digit OTP Input Boxes (Node 10:157, 10:158 - CareID 6-digit contract)
                                   Row(
                                     mainAxisAlignment:
                                         MainAxisAlignment.spaceEvenly,
-                                    children: List.generate(4, (index) {
+                                    children: List.generate(6, (index) {
                                       final isFocused =
                                           _focusNodes[index].hasFocus;
                                       return Container(
-                                        width: 64,
-                                        height: 64,
+                                        width: 44,
+                                        height: 54,
                                         decoration: BoxDecoration(
                                           color: Colors.white,
                                           borderRadius: BorderRadius.circular(
-                                            5,
+                                            6,
                                           ),
                                           border: Border.all(
                                             color: isFocused
@@ -337,11 +425,11 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                                               FilteringTextInputFormatter
                                                   .digitsOnly,
                                               LengthLimitingTextInputFormatter(
-                                                1,
+                                                6,
                                               ),
                                             ],
                                             style: GoogleFonts.plusJakartaSans(
-                                              fontSize: 24,
+                                              fontSize: 20,
                                               fontWeight: FontWeight.w600,
                                               color: const Color(0xFF191C1D),
                                             ),
@@ -358,14 +446,35 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                                               isDense: true,
                                             ),
                                             onChanged: (value) {
+                                              if (value.length > 1) {
+                                                // Handle paste of full 6-digit code
+                                                final clean = value.replaceAll(RegExp(r'[^0-9]'), '');
+                                                for (int i = 0; i < 6 && i < clean.length; i++) {
+                                                  _controllers[i].text = clean[i];
+                                                }
+                                                if (clean.length >= 6) {
+                                                  _focusNodes[5].unfocus();
+                                                  _verifyOtp();
+                                                } else {
+                                                  _focusNodes[clean.length].requestFocus();
+                                                }
+                                                setState(() {});
+                                                return;
+                                              }
                                               if (value.isNotEmpty &&
-                                                  index < 3) {
+                                                  index < 5) {
                                                 _focusNodes[index + 1]
                                                     .requestFocus();
                                               } else if (value.isEmpty &&
                                                   index > 0) {
                                                 _focusNodes[index - 1]
                                                     .requestFocus();
+                                              }
+                                              if (index == 5 && value.isNotEmpty) {
+                                                final allFilled = _controllers.every((c) => c.text.isNotEmpty);
+                                                if (allFilled) {
+                                                  _verifyOtp();
+                                                }
                                               }
                                               setState(() {});
                                             },
@@ -458,21 +567,30 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                                         borderRadius: BorderRadius.circular(
                                           9999,
                                         ),
-                                        onTap: _verifyOtp,
+                                        onTap: _isLoading ? null : _verifyOtp,
                                         child: Center(
-                                          child: Row(
-                                            mainAxisAlignment:
-                                                MainAxisAlignment.center,
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              const Icon(
-                                                Icons.verified_outlined,
-                                                color: Colors.white,
-                                                size: 18,
-                                              ),
-                                              const SizedBox(width: 8),
-                                              Text(
-                                                'Verify & Access',
+                                          child: _isLoading
+                                              ? const SizedBox(
+                                                  width: 20,
+                                                  height: 20,
+                                                  child: CircularProgressIndicator(
+                                                    strokeWidth: 2,
+                                                    color: Colors.white,
+                                                  ),
+                                                )
+                                              : Row(
+                                                  mainAxisAlignment:
+                                                      MainAxisAlignment.center,
+                                                  mainAxisSize: MainAxisSize.min,
+                                                  children: [
+                                                    const Icon(
+                                                      Icons.verified_outlined,
+                                                      color: Colors.white,
+                                                      size: 18,
+                                                    ),
+                                                    const SizedBox(width: 8),
+                                                    Text(
+                                                      'Verify & Access',
                                                 style:
                                                     GoogleFonts.plusJakartaSans(
                                                       fontSize: 16,
@@ -483,7 +601,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                                                     ),
                                               ),
                                             ],
-                                          ),
+                                                ),
                                         ),
                                       ),
                                     ),

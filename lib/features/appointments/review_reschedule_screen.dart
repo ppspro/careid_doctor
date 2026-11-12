@@ -3,6 +3,7 @@ import '../../core/routes/app_routes.dart';
 import '../../core/widgets/app_bottom_nav.dart';
 import '../../data/mock_data.dart';
 import '../../data/models/clinical_models.dart';
+import '../../data/services/careid_api_services.dart';
 
 /// Exact implementation of Figma Node 10:6438
 /// "Care ID Doctor - Review Reschedule"
@@ -1438,7 +1439,20 @@ class ReviewRescheduleScreen extends StatelessWidget {
             color: Colors.transparent,
             child: InkWell(
               borderRadius: BorderRadius.circular(9999),
-              onTap: () {
+              onTap: () async {
+                try {
+                  if (apt.id.isNotEmpty && !apt.id.startsWith('apt-figma')) {
+                    await AppointmentService().rescheduleAppointment(
+                      apt.id,
+                      appointmentDate: '2026-10-24',
+                      startTime: '09:00',
+                      durationMinutes: 30,
+                      reason: 'Physician Emergency Duty',
+                    );
+                  }
+                } catch (_) {}
+
+                if (!context.mounted) return;
                 Navigator.pushNamed(
                   context,
                   AppRoutes.rescheduleSuccess,

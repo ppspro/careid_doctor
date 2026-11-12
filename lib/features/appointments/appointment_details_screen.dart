@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../core/routes/app_routes.dart';
 import '../../data/mock_data.dart';
 import '../../data/models/clinical_models.dart';
+import '../../data/services/careid_api_services.dart';
 
 /// Exact implementation of Figma Node 10:4923
 /// "Care ID Doctor - Appointment Details & Clinical Context"
@@ -1492,7 +1493,13 @@ class AppointmentDetailsScreen extends StatelessWidget {
 
           // Primary Action: Start Clinical Visit (Node 10:5141)
           GestureDetector(
-            onTap: () {
+            onTap: () async {
+              if (apt.id.isNotEmpty && !apt.id.startsWith('apt-figma')) {
+                try {
+                  await CathLabService().getReadinessChecklist(apt.id);
+                } catch (_) {}
+              }
+              if (!context.mounted) return;
               Navigator.pushNamed(
                 context,
                 AppRoutes.patientProfile,

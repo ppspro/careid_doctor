@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../core/routes/app_routes.dart';
+import '../../data/services/careid_api_services.dart';
 
 class PrescriptionPreviewScreen extends StatelessWidget {
   final Map<String, dynamic>? prescriptionData;
@@ -152,7 +153,7 @@ class PrescriptionPreviewScreen extends StatelessWidget {
               const SizedBox(height: 20),
 
               // Primary Action: Finalize & Sign (Figma Node 10:4806)
-              _buildPrimaryAction(context),
+              _buildPrimaryAction(context, data),
 
               const SizedBox(height: 32),
             ],
@@ -792,7 +793,7 @@ class PrescriptionPreviewScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildPrimaryAction(BuildContext context) {
+  Widget _buildPrimaryAction(BuildContext context, Map<String, dynamic>? data) {
     return Align(
       alignment: Alignment.centerRight,
       child: Container(
@@ -816,7 +817,20 @@ class PrescriptionPreviewScreen extends StatelessWidget {
           color: Colors.transparent,
           child: InkWell(
             borderRadius: BorderRadius.circular(9999),
-            onTap: () {
+            onTap: () async {
+              try {
+                final patId = data?['patientProfileId']?.toString() ?? '787e5187-7859-4320-bb1a-465a57dd086a';
+                await DoctorTreatmentOfferService().createTreatmentOffer({
+                  'patientProfileId': patId,
+                  'title': 'Cardiology Prescription - ${data?['diagnosis'] ?? 'Clinical Protocol'}',
+                  'diagnosis': data?['diagnosis'] ?? 'Hypertension & CAD',
+                  'treatmentPlan': 'Standard therapy regime prescribed by Dr. Sarah Jenkins',
+                  'estimatedDurationDays': 30,
+                  'notes': 'Take medications as instructed. Avoid high sodium intake.',
+                });
+              } catch (_) {}
+
+              if (!context.mounted) return;
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(
                   content: Text(
