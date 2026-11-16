@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../core/routes/app_routes.dart';
+import '../../data/services/careid_api_services.dart';
 
 /// Patient Messages Screen
 ///
@@ -49,6 +50,33 @@ class _PatientMessagesScreenState extends State<PatientMessagesScreen> {
   void initState() {
     super.initState();
     _initializeConversations();
+    _loadLiveConversations();
+  }
+
+  Future<void> _loadLiveConversations() async {
+    try {
+      final live = await MessagingService().getConversations();
+      if (live.isNotEmpty && mounted) {
+        final mapped = live.map((c) {
+          return _ConversationItemData(
+            id: c.id,
+            name: c.patientName,
+            specialtyAndClinic: 'CareID Connected Patient',
+            lastMessage: c.lastMessage,
+            timestamp: c.lastMessageTime,
+            avatarAsset: 'assets/images/patient_aditi_sharma.png',
+            isOnline: true,
+            isUnread: c.unreadCount > 0,
+            unreadCount: c.unreadCount,
+            isVerified: true,
+          );
+        }).toList();
+
+        setState(() {
+          _conversations = mapped;
+        });
+      }
+    } catch (_) {}
   }
 
   @override

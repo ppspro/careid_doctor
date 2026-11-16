@@ -557,7 +557,7 @@ class _PatientProfileScreenState extends State<PatientProfileScreen> {
                 setState(() {
                   _selectedTabIndex = index;
                 });
-                if (tabTitle == 'Records') {
+                if (tabTitle == 'Records' || tabTitle == 'Timeline') {
                   Navigator.pushNamed(context, AppRoutes.medicalRecords);
                 } else if (tabTitle == 'Prescriptions') {
                   Navigator.pushNamed(context, AppRoutes.prescriptionHistory);

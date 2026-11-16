@@ -20,6 +20,8 @@ class _DoctorDashboardScreenState extends State<DoctorDashboardScreen> {
   String _doctorHospital = 'St. Jude Hospital';
   int _unreadNotifications = 0;
   int _referralsCount = 0;
+  int _todayPatientsCount = 0;
+  int _criticalCount = 0;
   List<Patient> _livePatients = [];
 
   @override
@@ -61,10 +63,22 @@ class _DoctorDashboardScreenState extends State<DoctorDashboardScreen> {
     } catch (_) {}
 
     try {
-      final notifs = await NotificationService().getNotifications(limit: 5);
+      final notifs = await NotificationService().getNotifications(limit: 10);
       if (mounted) {
+        final unread = notifs.where((n) => n.status != 'READ').length;
+        final criticalNotifs = notifs.where((n) => (n.notificationType ?? '').toUpperCase() == 'CRITICAL' || (n.notificationType ?? '').toUpperCase() == 'ALERT').length;
         setState(() {
-          _unreadNotifications = notifs.where((n) => n.status != 'READ').length;
+          _unreadNotifications = unread;
+          if (criticalNotifs > 0) _criticalCount = criticalNotifs;
+        });
+      }
+    } catch (_) {}
+
+    try {
+      final appointments = await AppointmentService().getMyAppointments();
+      if (appointments.isNotEmpty && mounted) {
+        setState(() {
+          _todayPatientsCount = appointments.length;
         });
       }
     } catch (_) {}
@@ -423,7 +437,9 @@ class _DoctorDashboardScreenState extends State<DoctorDashboardScreen> {
           iconBg: const Color(0xFFE8DDFF),
           iconColor: const Color(0xFF28006D),
           label: "TODAY'S PATIENTS",
-          value: '12',
+          value: _todayPatientsCount > 0
+              ? '$_todayPatientsCount'
+              : (_livePatients.isNotEmpty ? '${_livePatients.length}' : '12'),
           valueColor: const Color(0xFF28006D),
           bgColor: Colors.white,
           borderColor: const Color(0xFFCBC4D4),
@@ -452,7 +468,7 @@ class _DoctorDashboardScreenState extends State<DoctorDashboardScreen> {
           iconBg: const Color(0xFFBA1A1A),
           iconColor: Colors.white,
           label: 'CRITICAL',
-          value: '1',
+          value: _criticalCount > 0 ? '$_criticalCount' : '1',
           valueColor: const Color(0xFFBA1A1A),
           labelColor: const Color(0xFF93000A),
           bgColor: const Color(0xFFFFDAD6),

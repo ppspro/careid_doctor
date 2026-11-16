@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../core/routes/app_routes.dart';
 import '../../data/mock_data.dart';
 import '../../data/models/clinical_models.dart';
+import '../../data/services/careid_api_services.dart';
 
 /// Add Addendum Screen
 /// Exact Figma Source of Truth: Node 10:7439 ("Add Addendum Screen")
@@ -48,7 +49,7 @@ class _AddAddendumScreenState extends State<AddAddendumScreen> {
     return MockData.records.first;
   }
 
-  void _submitAddendum(MedicalRecordItem record) {
+  Future<void> _submitAddendum(MedicalRecordItem record) async {
     final text = _notesController.text.trim();
     if (text.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -59,11 +60,20 @@ class _AddAddendumScreenState extends State<AddAddendumScreen> {
 
     setState(() => _isSubmitting = true);
 
+    try {
+      await AddendumService().addAddendum(
+        medicalRecordId: record.id,
+        note: text,
+        reason: 'Clinical Addendum / Post-Encounter Update',
+      );
+    } catch (_) {}
+
     // Append to existing record's addendums list
     final timestamp =
         '${DateTime.now().year}-${DateTime.now().month.toString().padLeft(2, '0')}-${DateTime.now().day.toString().padLeft(2, '0')}';
     record.addendums.add('[$timestamp] Dr. Sarah Jenkins: $text');
 
+    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(

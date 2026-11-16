@@ -332,21 +332,25 @@ class _PatientDirectoryScreenState extends State<PatientDirectoryScreen> {
 
           // Main Scrollable Content (node 10:1144)
           SafeArea(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(24, 24, 24, 120),
-              children: [
-                // Search Section (node 10:1145)
-                _buildSearchInput(),
+            child: RefreshIndicator(
+              onRefresh: _loadLivePatients,
+              color: const Color(0xFF28006D),
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(24, 24, 24, 120),
+                children: [
+                  // Search Section (node 10:1145)
+                  _buildSearchInput(),
 
-                const SizedBox(height: 24),
+                  const SizedBox(height: 24),
 
-                // Section - Filter Chips (node 10:1156)
-                _buildFilterChips(),
+                  // Section - Filter Chips (node 10:1156)
+                  _buildFilterChips(),
 
-                const SizedBox(height: 24),
+                  const SizedBox(height: 24),
 
-                // Alphabetical List Header (node 10:1169)
-                _buildListHeader(filteredList.length),
+                  // Alphabetical List Header (node 10:1169)
+                  _buildListHeader(filteredList.length),
 
                 const SizedBox(height: 24),
 
@@ -358,6 +362,7 @@ class _PatientDirectoryScreenState extends State<PatientDirectoryScreen> {
               ],
             ),
           ),
+        ),
 
           // Floating Bottom Navigation Shell (Figma node 10:1105)
           const Positioned(

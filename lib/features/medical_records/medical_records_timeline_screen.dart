@@ -3,6 +3,8 @@ import '../../core/widgets/app_bottom_nav.dart';
 import '../../core/routes/app_routes.dart';
 import '../../data/mock_data.dart';
 import '../../data/models/clinical_models.dart';
+import '../../data/services/careid_api_services.dart';
+import '../../data/models/api_models.dart';
 import 'filter_records_bottom_sheet.dart';
 import 'share_record_modal.dart';
 
@@ -25,6 +27,7 @@ class _MedicalRecordsTimelineScreenState
   bool _isNavigating = false;
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocusNode = FocusNode();
+  List<MedicalRecordItem> _liveRecords = [];
 
   /// Categories matching Figma node 10:1932 + mock data categories
   final List<String> _categories = [
@@ -34,7 +37,6 @@ class _MedicalRecordsTimelineScreenState
     'Vision',
     'Clinical Notes',
     'Lab Reports',
-    'PET',
   ];
 
   @override
@@ -43,6 +45,49 @@ class _MedicalRecordsTimelineScreenState
     _searchController.addListener(() {
       setState(() {});
     });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _loadLiveRecords();
+  }
+
+  Future<void> _loadLiveRecords() async {
+    final patient = _resolvePatient(context);
+    try {
+      List<MedicalRecordModel> rawRecords = [];
+      if (patient != null && patient.id.isNotEmpty && !patient.id.startsWith('p')) {
+        final docRecords = await DoctorService().getPatientMedicalRecords(patient.id);
+        if (docRecords.isNotEmpty) {
+          rawRecords = docRecords.map((j) => MedicalRecordModel.fromJson(j)).toList();
+        }
+      }
+      if (rawRecords.isEmpty) {
+        rawRecords = await MedicalRecordService().getMedicalRecords(limit: 50);
+      }
+      if (rawRecords.isNotEmpty && mounted) {
+        final mapped = rawRecords.map((r) {
+          return MedicalRecordItem(
+            id: r.id,
+            patientId: r.patientProfileId,
+            title: r.title,
+            category: r.recordType,
+            date: r.recordedAt != null && r.recordedAt!.length >= 10
+                ? r.recordedAt!.substring(0, 10)
+                : 'Recent',
+            doctor: 'Dr. Specialist',
+            facility: 'CareID Health Center',
+            summary: r.description ?? r.diagnosis ?? r.notes ?? 'Clinical record',
+            flags: [r.recordType, if (r.status.isNotEmpty) r.status],
+            hasDocument: r.attachments.isNotEmpty,
+          );
+        }).toList();
+        setState(() {
+          _liveRecords = mapped;
+        });
+      }
+    } catch (_) {}
   }
 
   @override
@@ -78,7 +123,7 @@ class _MedicalRecordsTimelineScreenState
 
   /// Get medical records filtered by category and search query
   List<MedicalRecordItem> _getFilteredRecords(Patient? patient) {
-    List<MedicalRecordItem> source = MockData.records;
+    List<MedicalRecordItem> source = _liveRecords.isNotEmpty ? _liveRecords : MockData.records;
 
     // If patient is specified and has records, filter by patientId
     if (patient != null) {
@@ -516,32 +561,6 @@ class _MedicalRecordsTimelineScreenState
                       });
                     }
                   });
-                } else if (category.toUpperCase() == 'PET') {
-                  if (_isNavigating) return;
-                  _isNavigating = true;
-                  final targetPatient =
-                      patient ??
-                      (() {
-                        try {
-                          return MockData.patients.first;
-                        } catch (_) {
-                          return null;
-                        }
-                      })();
-                  Navigator.pushNamed(
-                    context,
-                    AppRoutes.petRecords,
-                    arguments: {
-                      'patient': targetPatient,
-                      'patientId': targetPatient?.id,
-                    },
-                  ).then((_) {
-                    if (mounted) {
-                      setState(() {
-                        _isNavigating = false;
-                      });
-                    }
-                  });
                 } else {
                   setState(() {
                     _selectedCategoryIndex = index;
@@ -770,12 +789,6 @@ class _MedicalRecordsTimelineScreenState
                         Navigator.pushNamed(
                           context,
                           AppRoutes.visionRecords,
-                          arguments: targetArgs,
-                        );
-                      } else if (cat.contains('pet')) {
-                        Navigator.pushNamed(
-                          context,
-                          AppRoutes.petRecords,
                           arguments: targetArgs,
                         );
                       } else {

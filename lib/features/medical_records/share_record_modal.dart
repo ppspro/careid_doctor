@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../data/models/clinical_models.dart';
+import '../../data/services/careid_api_services.dart';
 
 /// Share Record Modal
 /// Matches Figma Node 10:7512 ("Share Record Modal")
@@ -45,6 +46,15 @@ class _ShareRecordModalState extends State<ShareRecordModal> {
     final methodStr = _getMethodLabel(_selectedMethod);
     final recipient = _recipientController.text.trim();
     final target = recipient.isNotEmpty ? recipient : 'authorized provider';
+
+    try {
+      ShareRecordService().shareRecord(
+        medicalRecordId: widget.record.id,
+        recipientDoctorId: recipient.isNotEmpty ? recipient : 'doc-general',
+        permissions: 'READ_ONLY',
+        expiresAt: DateTime.now().add(const Duration(days: 7)).toIso8601String(),
+      );
+    } catch (_) {}
 
     Navigator.pop(context);
 

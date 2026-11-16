@@ -828,6 +828,15 @@ class PrescriptionPreviewScreen extends StatelessWidget {
                   'estimatedDurationDays': 30,
                   'notes': 'Take medications as instructed. Avoid high sodium intake.',
                 });
+                await DoctorService().addPatientPrescription(patId, {
+                  'patientProfileId': patId,
+                  'diagnosis': data?['diagnosis'] ?? 'Hypertension & CAD',
+                  'notes': 'Take medications as instructed. Avoid high sodium intake.',
+                  'items': [
+                    {'medicineName': 'Lisinopril 10mg', 'dosage': '25 mg', 'frequency': 'Once Daily (OD)'},
+                    {'medicineName': 'Atorvastatin 20mg', 'dosage': '20 mg', 'frequency': 'Once Daily at Night (QHS)'},
+                  ],
+                });
               } catch (_) {}
 
               if (!context.mounted) return;

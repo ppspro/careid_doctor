@@ -696,3 +696,436 @@ class PetItem {
   }
 }
 
+// ==========================================
+// 12. MEDICAL RECORD & ATTACHMENT MODELS
+// ==========================================
+
+class MedicalRecordModel {
+  final String id;
+  final String patientProfileId;
+  final String? doctorProfileId;
+  final String? facilityId;
+  final String recordType;
+  final String title;
+  final String? description;
+  final String? diagnosis;
+  final String? icd10Code;
+  final String? notes;
+  final String status;
+  final String? recordedAt;
+  final String? createdAt;
+  final List<AttachmentModel> attachments;
+  final List<MedicalRecordAddendumModel> addenda;
+
+  MedicalRecordModel({
+    required this.id,
+    required this.patientProfileId,
+    this.doctorProfileId,
+    this.facilityId,
+    required this.recordType,
+    required this.title,
+    this.description,
+    this.diagnosis,
+    this.icd10Code,
+    this.notes,
+    required this.status,
+    this.recordedAt,
+    this.createdAt,
+    this.attachments = const [],
+    this.addenda = const [],
+  });
+
+  factory MedicalRecordModel.fromJson(Map<String, dynamic> json) {
+    var rawAttachments = json['attachments'];
+    List<AttachmentModel> parsedAttachments = [];
+    if (rawAttachments is List) {
+      parsedAttachments = rawAttachments
+          .map((a) => AttachmentModel.fromJson(a as Map<String, dynamic>))
+          .toList();
+    }
+
+    var rawAddenda = json['addenda'];
+    List<MedicalRecordAddendumModel> parsedAddenda = [];
+    if (rawAddenda is List) {
+      parsedAddenda = rawAddenda
+          .map((a) => MedicalRecordAddendumModel.fromJson(a as Map<String, dynamic>))
+          .toList();
+    }
+
+    return MedicalRecordModel(
+      id: json['id']?.toString() ?? '',
+      patientProfileId: json['patientProfileId']?.toString() ?? '',
+      doctorProfileId: json['doctorProfileId']?.toString(),
+      facilityId: json['facilityId']?.toString(),
+      recordType: json['recordType']?.toString() ?? json['type']?.toString() ?? 'GENERAL',
+      title: json['title']?.toString() ?? 'Medical Record',
+      description: json['description']?.toString(),
+      diagnosis: json['diagnosis']?.toString(),
+      icd10Code: json['icd10Code']?.toString(),
+      notes: json['notes']?.toString(),
+      status: json['status']?.toString() ?? 'ACTIVE',
+      recordedAt: json['recordedAt']?.toString() ?? json['recordDate']?.toString(),
+      createdAt: json['createdAt']?.toString(),
+      attachments: parsedAttachments,
+      addenda: parsedAddenda,
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'patientProfileId': patientProfileId,
+      if (doctorProfileId != null) 'doctorProfileId': doctorProfileId,
+      if (facilityId != null) 'facilityId': facilityId,
+      'recordType': recordType,
+      'title': title,
+      if (description != null) 'description': description,
+      if (diagnosis != null) 'diagnosis': diagnosis,
+      if (icd10Code != null) 'icd10Code': icd10Code,
+      if (notes != null) 'notes': notes,
+      'status': status,
+      if (recordedAt != null) 'recordedAt': recordedAt,
+    };
+  }
+}
+
+class AttachmentModel {
+  final String id;
+  final String? medicalRecordId;
+  final String fileName;
+  final String fileType;
+  final int fileSize;
+  final String s3Key;
+  final String? downloadUrl;
+  final String? uploadedAt;
+
+  AttachmentModel({
+    required this.id,
+    this.medicalRecordId,
+    required this.fileName,
+    required this.fileType,
+    required this.fileSize,
+    required this.s3Key,
+    this.downloadUrl,
+    this.uploadedAt,
+  });
+
+  factory AttachmentModel.fromJson(Map<String, dynamic> json) {
+    return AttachmentModel(
+      id: json['id']?.toString() ?? '',
+      medicalRecordId: json['medicalRecordId']?.toString(),
+      fileName: json['fileName']?.toString() ?? 'attachment',
+      fileType: json['fileType']?.toString() ?? json['mimeType']?.toString() ?? 'application/octet-stream',
+      fileSize: (json['fileSize'] as num?)?.toInt() ?? 0,
+      s3Key: json['s3Key']?.toString() ?? json['url']?.toString() ?? '',
+      downloadUrl: json['downloadUrl']?.toString() ?? json['url']?.toString(),
+      uploadedAt: json['uploadedAt']?.toString() ?? json['createdAt']?.toString(),
+    );
+  }
+}
+
+class MedicalRecordAddendumModel {
+  final String id;
+  final String medicalRecordId;
+  final String authorDoctorId;
+  final String note;
+  final String reason;
+  final String createdAt;
+
+  MedicalRecordAddendumModel({
+    required this.id,
+    required this.medicalRecordId,
+    required this.authorDoctorId,
+    required this.note,
+    required this.reason,
+    required this.createdAt,
+  });
+
+  factory MedicalRecordAddendumModel.fromJson(Map<String, dynamic> json) {
+    return MedicalRecordAddendumModel(
+      id: json['id']?.toString() ?? '',
+      medicalRecordId: json['medicalRecordId']?.toString() ?? '',
+      authorDoctorId: json['authorDoctorId']?.toString() ?? '',
+      note: json['note']?.toString() ?? '',
+      reason: json['reason']?.toString() ?? '',
+      createdAt: json['createdAt']?.toString() ?? '',
+    );
+  }
+}
+
+// ==========================================
+// 13. PHASE 3 SPECIALIZED MODELS (DENTAL, VISION, LAB, RX, CHAT, SHARE)
+// ==========================================
+
+class DentalRecordModel {
+  final String id;
+  final String patientId;
+  final String toothNumber; // FDI 11-48
+  final String surface; // M, D, O, B, L
+  final String procedureCode; // CDT D0120 etc.
+  final String procedureName;
+  final String diagnosis;
+  final String status;
+  final String? date;
+  final String? notes;
+
+  DentalRecordModel({
+    required this.id,
+    required this.patientId,
+    required this.toothNumber,
+    required this.surface,
+    required this.procedureCode,
+    required this.procedureName,
+    required this.diagnosis,
+    required this.status,
+    this.date,
+    this.notes,
+  });
+
+  factory DentalRecordModel.fromJson(Map<String, dynamic> json) {
+    return DentalRecordModel(
+      id: json['id']?.toString() ?? '',
+      patientId: json['patientId']?.toString() ?? '',
+      toothNumber: json['toothNumber']?.toString() ?? '',
+      surface: json['surface']?.toString() ?? '',
+      procedureCode: json['procedureCode']?.toString() ?? '',
+      procedureName: json['procedureName']?.toString() ?? '',
+      diagnosis: json['diagnosis']?.toString() ?? '',
+      status: json['status']?.toString() ?? 'COMPLETED',
+      date: json['date']?.toString(),
+      notes: json['notes']?.toString(),
+    );
+  }
+}
+
+class VisionRecordModel {
+  final String id;
+  final String patientId;
+  final String date;
+  // Right Eye (OD)
+  final double odSphere;
+  final double odCylinder;
+  final int odAxis;
+  final String odVcu;
+  // Left Eye (OS)
+  final double osSphere;
+  final double osCylinder;
+  final int osAxis;
+  final String osVcu;
+  final double? intraocularPressure;
+  final String? notes;
+
+  VisionRecordModel({
+    required this.id,
+    required this.patientId,
+    required this.date,
+    required this.odSphere,
+    required this.odCylinder,
+    required this.odAxis,
+    required this.odVcu,
+    required this.osSphere,
+    required this.osCylinder,
+    required this.osAxis,
+    required this.osVcu,
+    this.intraocularPressure,
+    this.notes,
+  });
+
+  factory VisionRecordModel.fromJson(Map<String, dynamic> json) {
+    return VisionRecordModel(
+      id: json['id']?.toString() ?? '',
+      patientId: json['patientId']?.toString() ?? '',
+      date: json['date']?.toString() ?? '',
+      odSphere: (json['odSphere'] as num?)?.toDouble() ?? 0.0,
+      odCylinder: (json['odCylinder'] as num?)?.toDouble() ?? 0.0,
+      odAxis: (json['odAxis'] as num?)?.toInt() ?? 0,
+      odVcu: json['odVcu']?.toString() ?? '20/20',
+      osSphere: (json['osSphere'] as num?)?.toDouble() ?? 0.0,
+      osCylinder: (json['osCylinder'] as num?)?.toDouble() ?? 0.0,
+      osAxis: (json['osAxis'] as num?)?.toInt() ?? 0,
+      osVcu: json['osVcu']?.toString() ?? '20/20',
+      intraocularPressure: (json['intraocularPressure'] as num?)?.toDouble(),
+      notes: json['notes']?.toString(),
+    );
+  }
+}
+
+class LaboratoryReportModel {
+  final String id;
+  final String patientId;
+  final String testName;
+  final String panelName;
+  final String status; // NORMAL, ABNORMAL, CRITICAL
+  final String value;
+  final String unit;
+  final String referenceRange;
+  final String date;
+  final String? labName;
+
+  LaboratoryReportModel({
+    required this.id,
+    required this.patientId,
+    required this.testName,
+    required this.panelName,
+    required this.status,
+    required this.value,
+    required this.unit,
+    required this.referenceRange,
+    required this.date,
+    this.labName,
+  });
+
+  factory LaboratoryReportModel.fromJson(Map<String, dynamic> json) {
+    return LaboratoryReportModel(
+      id: json['id']?.toString() ?? '',
+      patientId: json['patientId']?.toString() ?? '',
+      testName: json['testName']?.toString() ?? '',
+      panelName: json['panelName']?.toString() ?? '',
+      status: json['status']?.toString() ?? 'NORMAL',
+      value: json['value']?.toString() ?? '',
+      unit: json['unit']?.toString() ?? '',
+      referenceRange: json['referenceRange']?.toString() ?? '',
+      date: json['date']?.toString() ?? '',
+      labName: json['labName']?.toString(),
+    );
+  }
+}
+
+class PrescriptionSubmissionModel {
+  final String patientProfileId;
+  final String? notes;
+  final List<Map<String, dynamic>> items;
+
+  PrescriptionSubmissionModel({
+    required this.patientProfileId,
+    this.notes,
+    required this.items,
+  });
+
+  Map<String, dynamic> toJson() {
+    return {
+      'patientProfileId': patientProfileId,
+      if (notes != null) 'notes': notes,
+      'items': items,
+    };
+  }
+}
+
+class DrugInteractionResultModel {
+  final String severity; // HIGH, MODERATE, LOW, NONE
+  final String medicationA;
+  final String medicationB;
+  final String description;
+  final String clinicalRecommendation;
+
+  DrugInteractionResultModel({
+    required this.severity,
+    required this.medicationA,
+    required this.medicationB,
+    required this.description,
+    required this.clinicalRecommendation,
+  });
+
+  factory DrugInteractionResultModel.fromJson(Map<String, dynamic> json) {
+    return DrugInteractionResultModel(
+      severity: json['severity']?.toString() ?? 'LOW',
+      medicationA: json['medicationA']?.toString() ?? '',
+      medicationB: json['medicationB']?.toString() ?? '',
+      description: json['description']?.toString() ?? '',
+      clinicalRecommendation: json['clinicalRecommendation']?.toString() ?? '',
+    );
+  }
+}
+
+class PatientConversationModel {
+  final String id;
+  final String patientId;
+  final String patientName;
+  final String lastMessage;
+  final String lastMessageTime;
+  final int unreadCount;
+
+  PatientConversationModel({
+    required this.id,
+    required this.patientId,
+    required this.patientName,
+    required this.lastMessage,
+    required this.lastMessageTime,
+    required this.unreadCount,
+  });
+
+  factory PatientConversationModel.fromJson(Map<String, dynamic> json) {
+    return PatientConversationModel(
+      id: json['id']?.toString() ?? '',
+      patientId: json['patientId']?.toString() ?? '',
+      patientName: json['patientName']?.toString() ?? 'Patient',
+      lastMessage: json['lastMessage']?.toString() ?? '',
+      lastMessageTime: json['lastMessageTime']?.toString() ?? '',
+      unreadCount: (json['unreadCount'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+class DirectMessageModel {
+  final String id;
+  final String conversationId;
+  final String senderId;
+  final String senderRole;
+  final String text;
+  final String timestamp;
+  final bool isFromMe;
+
+  DirectMessageModel({
+    required this.id,
+    required this.conversationId,
+    required this.senderId,
+    required this.senderRole,
+    required this.text,
+    required this.timestamp,
+    required this.isFromMe,
+  });
+
+  factory DirectMessageModel.fromJson(Map<String, dynamic> json) {
+    return DirectMessageModel(
+      id: json['id']?.toString() ?? '',
+      conversationId: json['conversationId']?.toString() ?? '',
+      senderId: json['senderId']?.toString() ?? '',
+      senderRole: json['senderRole']?.toString() ?? 'DOCTOR',
+      text: json['text']?.toString() ?? '',
+      timestamp: json['timestamp']?.toString() ?? '',
+      isFromMe: json['isFromMe'] == true,
+    );
+  }
+}
+
+class RecordShareGrantModel {
+  final String id;
+  final String medicalRecordId;
+  final String recipientDoctorId;
+  final String recipientName;
+  final String permissions; // READ_ONLY, FULL
+  final String expiresAt;
+  final String status; // ACTIVE, REVOKED, EXPIRED
+
+  RecordShareGrantModel({
+    required this.id,
+    required this.medicalRecordId,
+    required this.recipientDoctorId,
+    required this.recipientName,
+    required this.permissions,
+    required this.expiresAt,
+    required this.status,
+  });
+
+  factory RecordShareGrantModel.fromJson(Map<String, dynamic> json) {
+    return RecordShareGrantModel(
+      id: json['id']?.toString() ?? '',
+      medicalRecordId: json['medicalRecordId']?.toString() ?? '',
+      recipientDoctorId: json['recipientDoctorId']?.toString() ?? '',
+      recipientName: json['recipientName']?.toString() ?? 'Doctor',
+      permissions: json['permissions']?.toString() ?? 'READ_ONLY',
+      expiresAt: json['expiresAt']?.toString() ?? '',
+      status: json['status']?.toString() ?? 'ACTIVE',
+    );
+  }
+}
+

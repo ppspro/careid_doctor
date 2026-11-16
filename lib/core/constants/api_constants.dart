@@ -52,7 +52,10 @@ class ApiConstants {
   static const String medicalRecordsTimeline = '/medical-records/timeline';
   static const String medicalRecordsSearch = '/medical-records/search';
   static String medicalRecordById(String id) => '/medical-records/$id';
+  static String medicalRecordArchive(String id) => '/medical-records/$id/archive';
+  static String medicalRecordRestore(String id) => '/medical-records/$id/restore';
   static String medicalRecordAttachments(String id) => '/medical-records/$id/attachments';
+  static String medicalRecordAddenda(String id) => '/medical-records/$id/addenda';
 
   // 09. Facilities & Branches
   static const String facilities = '/facilities';
@@ -102,6 +105,33 @@ class ApiConstants {
   // 16. Attachments
   static const String attachments = '/attachments';
   static String attachmentById(String id) => '/attachments/$id';
+  static String attachmentDownloadUrl(String id) => '/attachments/$id/download-url';
+  static String attachmentRestore(String id) => '/attachments/$id/restore';
+  static String attachmentVersions(String id) => '/attachments/$id/versions';
+
+  // 17. Phase 3 Specialized Clinical Modules (Spec / Integration Contracts)
+  static const String dentalRecords = '/dental-records';
+  static String dentalRecordById(String id) => '/dental-records/$id';
+  static String patientDentalRecords(String patientId) => '/patients/$patientId/dental-records';
+
+  static const String visionRecords = '/vision-records';
+  static String visionRecordById(String id) => '/vision-records/$id';
+  static String patientVisionRecords(String patientId) => '/patients/$patientId/vision-records';
+
+  static const String laboratoryReports = '/laboratory-reports';
+  static String laboratoryReportById(String id) => '/laboratory-reports/$id';
+  static String patientLaboratoryReports(String patientId) => '/patients/$patientId/laboratory-reports';
+
+  static const String prescriptions = '/prescriptions';
+  static const String prescriptionCheckInteractions = '/prescriptions/check-interactions';
+  static String prescriptionById(String id) => '/prescriptions/$id';
+
+  static const String messagingConversations = '/messages/conversations';
+  static String messagingConversationMessages(String conversationId) => '/messages/conversations/$conversationId/messages';
+  static const String messagingSendMessage = '/messages/send';
+
+  static const String recordShares = '/medical-records/shares';
+  static String recordShareRevoke(String shareId) => '/medical-records/shares/$shareId/revoke';
 
   // 22. Enterprise QR Subsystem
   static const String qr = '/qr';

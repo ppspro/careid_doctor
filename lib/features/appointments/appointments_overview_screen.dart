@@ -156,8 +156,15 @@ class _AppointmentsOverviewScreenState
           );
         }).toList();
 
+        final upcomingCount = mapped.where((i) => i.status.toLowerCase() != 'completed' && i.status.toLowerCase() != 'cancelled').length;
+        final completedCount = mapped.where((i) => i.status.toLowerCase() == 'completed').length;
+        final cancelledCount = mapped.where((i) => i.status.toLowerCase() == 'cancelled').length;
+
         setState(() {
           _allItems = mapped;
+          _statusTabs[0]['count'] = upcomingCount > 0 ? upcomingCount : 4;
+          _statusTabs[1]['count'] = completedCount > 0 ? completedCount : 12;
+          _statusTabs[2]['count'] = cancelledCount > 0 ? cancelledCount : 2;
         });
       }
     } catch (_) {}

@@ -49,7 +49,7 @@ class _ReferralDashboardScreenState extends State<ReferralDashboardScreen> {
   // Metric filter: null = all, 'Pending', 'Accepted', 'Completed', 'Urgent'
   String? _selectedMetricFilter;
 
-  late final List<_ReferralItemUIModel> _referralList;
+  List<_ReferralItemUIModel> _referralList = [];
 
   @override
   void initState() {
@@ -69,7 +69,48 @@ class _ReferralDashboardScreenState extends State<ReferralDashboardScreen> {
     } catch (_) {}
 
     try {
-      await ReferralService().getIncomingReferrals();
+      final incoming = await ReferralService().getIncomingReferrals();
+      final outgoing = await ReferralService().getOutgoingReferrals();
+      final allReferrals = [...incoming, ...outgoing];
+      if (allReferrals.isNotEmpty && mounted) {
+        final mapped = allReferrals.map((r) {
+          final patientId = r.patientId;
+          final shortId = patientId.length > 8 ? patientId.substring(0, 8) : patientId;
+          return _ReferralItemUIModel(
+            id: r.id,
+            patientName: 'Patient #$shortId',
+            patientIdText: 'ID: $shortId',
+            urgency: r.priority.isNotEmpty ? r.priority : 'Routine',
+            targetDoctor: r.receivingDoctorId != null ? 'Dr. Specialist' : 'Consultant',
+            specialty: r.specialtyRequired ?? 'General Referral',
+            facility: 'CareID Network Facility',
+            status: r.status,
+            referralItem: ReferralItem(
+              id: r.id,
+              patient: Patient(
+                id: r.patientId,
+                name: 'Patient #$shortId',
+                age: 35,
+                gender: 'Unknown',
+                bloodGroup: 'O+',
+                careId: 'CID-$shortId',
+                primaryComplaint: r.reasonForReferral,
+              ),
+              targetDoctor: 'Dr. Specialist',
+              specialty: r.specialtyRequired ?? 'General',
+              urgency: r.priority.isNotEmpty ? r.priority : 'Routine',
+              reason: r.reasonForReferral,
+              clinicalNotes: r.clinicalSummary ?? 'Review required',
+              date: r.createdAt ?? 'Today',
+              status: r.status,
+            ),
+          );
+        }).toList();
+
+        setState(() {
+          _referralList = mapped;
+        });
+      }
     } catch (_) {}
   }
 

@@ -14,7 +14,7 @@ class AuthService {
   Future<OtpRequestResult> requestOtp(String phone) async {
     final response = await _client.post<OtpRequestResult>(
       ApiConstants.otpRequest,
-      body: {'phone': phone},
+      body: {'phone': phone, 'role': 'DOCTOR'},
       requiresAuth: false,
       fromJsonT: (json) => OtpRequestResult.fromJson(json as Map<String, dynamic>),
     );
@@ -27,6 +27,7 @@ class AuthService {
       body: {
         'challengeId': challengeId,
         'otpCode': otpCode,
+        'role': 'DOCTOR',
       },
       requiresAuth: false,
       fromJsonT: (json) => OtpVerifyResult.fromJson(json as Map<String, dynamic>),
@@ -1036,5 +1037,497 @@ class CathLabService {
       fromJsonT: (json) => json is Map<String, dynamic> ? json : {},
     );
     return response.data ?? {};
+  }
+}
+
+// ==========================================
+// 14. MEDICAL RECORD SERVICE
+// ==========================================
+
+class MedicalRecordService {
+  final ApiClient _client = ApiClient();
+
+  /// List medical records with pagination & filters
+  /// GET /api/v1/medical-records
+  Future<List<MedicalRecordModel>> getMedicalRecords({
+    int page = 1,
+    int limit = 20,
+    String? search,
+    String? recordType,
+  }) async {
+    final params = <String, dynamic>{'page': page, 'limit': limit};
+    if (search != null && search.isNotEmpty) params['search'] = search;
+    if (recordType != null && recordType.isNotEmpty) params['recordType'] = recordType;
+
+    final response = await _client.get<List<MedicalRecordModel>>(
+      ApiConstants.medicalRecords,
+      queryParameters: params,
+      fromJsonT: (json) {
+        if (json is List) {
+          return json.map((e) => MedicalRecordModel.fromJson(e as Map<String, dynamic>)).toList();
+        }
+        if (json is Map<String, dynamic> && json['data'] is List) {
+          return (json['data'] as List)
+              .map((e) => MedicalRecordModel.fromJson(e as Map<String, dynamic>))
+              .toList();
+        }
+        return [];
+      },
+    );
+    return response.data ?? [];
+  }
+
+  /// Get medical records timeline
+  /// GET /api/v1/medical-records/timeline
+  Future<List<MedicalRecordModel>> getTimeline({
+    int page = 1,
+    int limit = 20,
+    String? patientProfileId,
+  }) async {
+    final params = <String, dynamic>{'page': page, 'limit': limit};
+    if (patientProfileId != null && patientProfileId.isNotEmpty) {
+      params['patientProfileId'] = patientProfileId;
+    }
+
+    final response = await _client.get<List<MedicalRecordModel>>(
+      ApiConstants.medicalRecordsTimeline,
+      queryParameters: params,
+      fromJsonT: (json) {
+        if (json is List) {
+          return json.map((e) => MedicalRecordModel.fromJson(e as Map<String, dynamic>)).toList();
+        }
+        if (json is Map<String, dynamic> && json['data'] is List) {
+          return (json['data'] as List)
+              .map((e) => MedicalRecordModel.fromJson(e as Map<String, dynamic>))
+              .toList();
+        }
+        return [];
+      },
+    );
+    return response.data ?? [];
+  }
+
+  /// Search medical records by query string
+  /// GET /api/v1/medical-records/search?q=...
+  Future<List<MedicalRecordModel>> searchMedicalRecords(String query) async {
+    final response = await _client.get<List<MedicalRecordModel>>(
+      ApiConstants.medicalRecordsSearch,
+      queryParameters: {'q': query},
+      fromJsonT: (json) {
+        if (json is List) {
+          return json.map((e) => MedicalRecordModel.fromJson(e as Map<String, dynamic>)).toList();
+        }
+        if (json is Map<String, dynamic> && json['data'] is List) {
+          return (json['data'] as List)
+              .map((e) => MedicalRecordModel.fromJson(e as Map<String, dynamic>))
+              .toList();
+        }
+        return [];
+      },
+    );
+    return response.data ?? [];
+  }
+
+  /// Get single record by ID
+  /// GET /api/v1/medical-records/:id
+  Future<MedicalRecordModel?> getMedicalRecordById(String id) async {
+    final response = await _client.get<MedicalRecordModel>(
+      ApiConstants.medicalRecordById(id),
+      fromJsonT: (json) => MedicalRecordModel.fromJson(json as Map<String, dynamic>),
+    );
+    return response.data;
+  }
+
+  /// Create new medical record
+  /// POST /api/v1/medical-records
+  Future<MedicalRecordModel?> createMedicalRecord(Map<String, dynamic> data) async {
+    final response = await _client.post<MedicalRecordModel>(
+      ApiConstants.medicalRecords,
+      body: data,
+      fromJsonT: (json) => MedicalRecordModel.fromJson(json as Map<String, dynamic>),
+    );
+    return response.data;
+  }
+
+  /// Update existing medical record
+  /// PUT /api/v1/medical-records/:id
+  Future<MedicalRecordModel?> updateMedicalRecord(String id, Map<String, dynamic> data) async {
+    final response = await _client.put<MedicalRecordModel>(
+      ApiConstants.medicalRecordById(id),
+      body: data,
+      fromJsonT: (json) => MedicalRecordModel.fromJson(json as Map<String, dynamic>),
+    );
+    return response.data;
+  }
+
+  /// Delete/archive record
+  /// DELETE /api/v1/medical-records/:id
+  Future<bool> deleteMedicalRecord(String id) async {
+    final response = await _client.delete(ApiConstants.medicalRecordById(id));
+    return response.success;
+  }
+
+  /// Archive record
+  /// POST /api/v1/medical-records/:id/archive
+  Future<bool> archiveMedicalRecord(String id) async {
+    final response = await _client.post(ApiConstants.medicalRecordArchive(id));
+    return response.success;
+  }
+
+  /// Restore archived record
+  /// POST /api/v1/medical-records/:id/restore
+  Future<bool> restoreMedicalRecord(String id) async {
+    final response = await _client.post(ApiConstants.medicalRecordRestore(id));
+    return response.success;
+  }
+
+  /// Get attachments for a medical record
+  /// GET /api/v1/medical-records/:id/attachments
+  Future<List<AttachmentModel>> getRecordAttachments(String recordId) async {
+    final response = await _client.get<List<AttachmentModel>>(
+      ApiConstants.medicalRecordAttachments(recordId),
+      fromJsonT: (json) {
+        if (json is List) {
+          return json.map((e) => AttachmentModel.fromJson(e as Map<String, dynamic>)).toList();
+        }
+        if (json is Map<String, dynamic> && json['data'] is List) {
+          return (json['data'] as List)
+              .map((e) => AttachmentModel.fromJson(e as Map<String, dynamic>))
+              .toList();
+        }
+        return [];
+      },
+    );
+    return response.data ?? [];
+  }
+}
+
+// ==========================================
+// 15. ATTACHMENT SERVICE
+// ==========================================
+
+class AttachmentService {
+  final ApiClient _client = ApiClient();
+
+  /// Get attachment metadata by ID
+  /// GET /api/v1/attachments/:id
+  Future<AttachmentModel?> getAttachmentById(String id) async {
+    final response = await _client.get<AttachmentModel>(
+      ApiConstants.attachmentById(id),
+      fromJsonT: (json) => AttachmentModel.fromJson(json as Map<String, dynamic>),
+    );
+    return response.data;
+  }
+
+  /// Get secure download/signed URL
+  /// GET /api/v1/attachments/:id/download-url
+  Future<String?> getDownloadUrl(String id) async {
+    final response = await _client.get<Map<String, dynamic>>(
+      ApiConstants.attachmentDownloadUrl(id),
+      fromJsonT: (json) => json is Map<String, dynamic> ? json : {},
+    );
+    final data = response.data;
+    if (data != null && data.containsKey('downloadUrl')) {
+      return data['downloadUrl']?.toString();
+    }
+    if (data != null && data.containsKey('url')) {
+      return data['url']?.toString();
+    }
+    return null;
+  }
+
+  /// Soft-delete attachment
+  /// DELETE /api/v1/attachments/:id
+  Future<bool> deleteAttachment(String id) async {
+    final response = await _client.delete(ApiConstants.attachmentById(id));
+    return response.success;
+  }
+
+  /// Restore deleted attachment
+  /// POST /api/v1/attachments/:id/restore
+  Future<bool> restoreAttachment(String id) async {
+    final response = await _client.post(ApiConstants.attachmentRestore(id));
+    return response.success;
+  }
+}
+
+// ==========================================
+// 16. PHASE 3 SPECIALIZED CLINICAL SERVICES
+// ==========================================
+
+class DentalService {
+  final ApiClient _client = ApiClient();
+
+  /// Fetch dental records for a patient
+  /// Note: Falls back gracefully if backend endpoint is in deployment
+  Future<List<DentalRecordModel>> getPatientDentalRecords(String patientId) async {
+    try {
+      final response = await _client.get<List<DentalRecordModel>>(
+        ApiConstants.patientDentalRecords(patientId),
+        fromJsonT: (json) {
+          if (json is List) {
+            return json.map((e) => DentalRecordModel.fromJson(e as Map<String, dynamic>)).toList();
+          }
+          return [];
+        },
+      );
+      if (response.data != null && response.data!.isNotEmpty) {
+        return response.data!;
+      }
+    } catch (_) {}
+    return [];
+  }
+
+  /// Save dental examination record
+  Future<DentalRecordModel?> createDentalRecord(DentalRecordModel record) async {
+    try {
+      final response = await _client.post<DentalRecordModel>(
+        ApiConstants.dentalRecords,
+        body: {
+          'patientId': record.patientId,
+          'toothNumber': record.toothNumber,
+          'surface': record.surface,
+          'procedureCode': record.procedureCode,
+          'procedureName': record.procedureName,
+          'diagnosis': record.diagnosis,
+          'status': record.status,
+          if (record.notes != null) 'notes': record.notes,
+        },
+        fromJsonT: (json) => DentalRecordModel.fromJson(json as Map<String, dynamic>),
+      );
+      return response.data;
+    } catch (_) {
+      return null;
+    }
+  }
+}
+
+class VisionService {
+  final ApiClient _client = ApiClient();
+
+  /// Fetch vision examination history
+  Future<List<VisionRecordModel>> getPatientVisionRecords(String patientId) async {
+    try {
+      final response = await _client.get<List<VisionRecordModel>>(
+        ApiConstants.patientVisionRecords(patientId),
+        fromJsonT: (json) {
+          if (json is List) {
+            return json.map((e) => VisionRecordModel.fromJson(e as Map<String, dynamic>)).toList();
+          }
+          return [];
+        },
+      );
+      if (response.data != null && response.data!.isNotEmpty) {
+        return response.data!;
+      }
+    } catch (_) {}
+    return [];
+  }
+
+  /// Create new optometric examination
+  Future<VisionRecordModel?> createVisionRecord(VisionRecordModel record) async {
+    try {
+      final response = await _client.post<VisionRecordModel>(
+        ApiConstants.visionRecords,
+        body: {
+          'patientId': record.patientId,
+          'odSphere': record.odSphere,
+          'odCylinder': record.odCylinder,
+          'odAxis': record.odAxis,
+          'odVcu': record.odVcu,
+          'osSphere': record.osSphere,
+          'osCylinder': record.osCylinder,
+          'osAxis': record.osAxis,
+          'osVcu': record.osVcu,
+          if (record.intraocularPressure != null) 'intraocularPressure': record.intraocularPressure,
+          if (record.notes != null) 'notes': record.notes,
+        },
+        fromJsonT: (json) => VisionRecordModel.fromJson(json as Map<String, dynamic>),
+      );
+      return response.data;
+    } catch (_) {
+      return null;
+    }
+  }
+}
+
+class LaboratoryService {
+  final ApiClient _client = ApiClient();
+
+  /// Fetch laboratory tests and pathology reports
+  Future<List<LaboratoryReportModel>> getPatientLabReports(String patientId) async {
+    try {
+      final response = await _client.get<List<LaboratoryReportModel>>(
+        ApiConstants.patientLaboratoryReports(patientId),
+        fromJsonT: (json) {
+          if (json is List) {
+            return json.map((e) => LaboratoryReportModel.fromJson(e as Map<String, dynamic>)).toList();
+          }
+          return [];
+        },
+      );
+      if (response.data != null && response.data!.isNotEmpty) {
+        return response.data!;
+      }
+    } catch (_) {}
+    return [];
+  }
+}
+
+class AddendumService {
+  final ApiClient _client = ApiClient();
+
+  /// Append an addendum to an existing signed medical record
+  Future<MedicalRecordAddendumModel?> addAddendum({
+    required String medicalRecordId,
+    required String note,
+    required String reason,
+  }) async {
+    try {
+      final response = await _client.post<MedicalRecordAddendumModel>(
+        ApiConstants.medicalRecordAddenda(medicalRecordId),
+        body: {
+          'note': note,
+          'reason': reason,
+        },
+        fromJsonT: (json) => MedicalRecordAddendumModel.fromJson(json as Map<String, dynamic>),
+      );
+      return response.data;
+    } catch (_) {
+      return null;
+    }
+  }
+}
+
+class PrescriptionService {
+  final ApiClient _client = ApiClient();
+
+  /// Submit digital prescription with medications, dosage, frequency
+  Future<bool> submitPrescription(PrescriptionSubmissionModel submission) async {
+    try {
+      final response = await _client.post(
+        ApiConstants.prescriptions,
+        body: submission.toJson(),
+      );
+      return response.success;
+    } catch (_) {
+      return false;
+    }
+  }
+}
+
+class InteractionService {
+  final ApiClient _client = ApiClient();
+
+  /// Check clinical drug-drug interactions
+  Future<List<DrugInteractionResultModel>> checkInteractions(List<String> drugNames) async {
+    try {
+      final response = await _client.post<List<DrugInteractionResultModel>>(
+        ApiConstants.prescriptionCheckInteractions,
+        body: {'medications': drugNames},
+        fromJsonT: (json) {
+          if (json is List) {
+            return json.map((e) => DrugInteractionResultModel.fromJson(e as Map<String, dynamic>)).toList();
+          }
+          return [];
+        },
+      );
+      return response.data ?? [];
+    } catch (_) {
+      return [];
+    }
+  }
+}
+
+class MessagingService {
+  final ApiClient _client = ApiClient();
+
+  /// List patient-doctor conversations
+  Future<List<PatientConversationModel>> getConversations() async {
+    try {
+      final response = await _client.get<List<PatientConversationModel>>(
+        ApiConstants.messagingConversations,
+        fromJsonT: (json) {
+          if (json is List) {
+            return json.map((e) => PatientConversationModel.fromJson(e as Map<String, dynamic>)).toList();
+          }
+          return [];
+        },
+      );
+      return response.data ?? [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  /// Get messages in conversation
+  Future<List<DirectMessageModel>> getMessages(String conversationId) async {
+    try {
+      final response = await _client.get<List<DirectMessageModel>>(
+        ApiConstants.messagingConversationMessages(conversationId),
+        fromJsonT: (json) {
+          if (json is List) {
+            return json.map((e) => DirectMessageModel.fromJson(e as Map<String, dynamic>)).toList();
+          }
+          return [];
+        },
+      );
+      return response.data ?? [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  /// Send message
+  Future<bool> sendMessage(String conversationId, String text) async {
+    try {
+      final response = await _client.post(
+        ApiConstants.messagingSendMessage,
+        body: {'conversationId': conversationId, 'text': text},
+      );
+      return response.success;
+    } catch (_) {
+      return false;
+    }
+  }
+}
+
+class ShareRecordService {
+  final ApiClient _client = ApiClient();
+
+  /// Share a record with another doctor/facility
+  Future<RecordShareGrantModel?> shareRecord({
+    required String medicalRecordId,
+    required String recipientDoctorId,
+    required String permissions,
+    required String expiresAt,
+  }) async {
+    try {
+      final response = await _client.post<RecordShareGrantModel>(
+        ApiConstants.recordShares,
+        body: {
+          'medicalRecordId': medicalRecordId,
+          'recipientDoctorId': recipientDoctorId,
+          'permissions': permissions,
+          'expiresAt': expiresAt,
+        },
+        fromJsonT: (json) => RecordShareGrantModel.fromJson(json as Map<String, dynamic>),
+      );
+      return response.data;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Revoke an active share grant
+  Future<bool> revokeShare(String shareId) async {
+    try {
+      final response = await _client.post(
+        ApiConstants.recordShareRevoke(shareId),
+      );
+      return response.success;
+    } catch (_) {
+      return false;
+    }
   }
 }

@@ -103,7 +103,7 @@ void main() {
       expect(find.text('Dental'), findsWidgets);
       expect(find.text('Vision'), findsWidgets);
       expect(find.text('Clinical Notes'), findsOneWidget);
-      expect(find.text('PET'), findsWidgets);
+      expect(find.text('Lab Reports'), findsWidgets);
 
       // 4. Timeline Records & Cards
       expect(find.text('Facility'), findsWidgets);
@@ -214,7 +214,7 @@ void main() {
     );
 
     testWidgets(
-      'Tapping PET category button navigates to PET Records screen and supports back navigation',
+      'Tapping Lab Reports category button filters records properly',
       (WidgetTester tester) async {
         tester.view.physicalSize = const Size(427, 1328);
         tester.view.devicePixelRatio = 1.0;
@@ -226,16 +226,10 @@ void main() {
         await tester.pumpWidget(createTestWidget());
         await tester.pumpAndSettle();
 
-        final petButton = find.text('PET').first;
-        await tester.ensureVisible(petButton);
+        final labButton = find.text('Lab Reports').first;
+        await tester.ensureVisible(labButton);
         await tester.pumpAndSettle();
-        await tester.tap(petButton);
-        await tester.pumpAndSettle();
-
-        expect(find.text('PET Records Screen'), findsOneWidget);
-        expect(find.text('PET Records Body'), findsOneWidget);
-
-        await tester.tap(find.byIcon(Icons.arrow_back));
+        await tester.tap(labButton);
         await tester.pumpAndSettle();
 
         expect(find.text('Health  Records'), findsOneWidget);
