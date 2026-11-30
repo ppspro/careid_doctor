@@ -228,6 +228,21 @@ class _PrescriptionHistoryScreenState extends State<PrescriptionHistoryScreen> {
                     ),
                     IconButton(
                       icon: const Icon(
+                        Icons.add_circle_outline_rounded,
+                        color: Color(0xFF28006D),
+                        size: 24,
+                      ),
+                      tooltip: 'New Prescription',
+                      splashRadius: 24,
+                      onPressed: () {
+                        Navigator.pushNamed(
+                          context,
+                          AppRoutes.prescriptionBuilder,
+                        );
+                      },
+                    ),
+                    IconButton(
+                      icon: const Icon(
                         Icons.notifications_none_outlined,
                         color: Color(0xFF28006D),
                         size: 22,

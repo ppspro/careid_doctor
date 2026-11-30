@@ -1451,6 +1451,23 @@ class _PatientProfileScreenState extends State<PatientProfileScreen> {
               const SizedBox(width: 8),
               InkWell(
                 onTap: () {
+                  Navigator.pushNamed(context, AppRoutes.prescriptionBuilder);
+                },
+                child: const Text(
+                  '+ NEW RX',
+                  style: TextStyle(
+                    fontFamily: 'Plus Jakarta Sans',
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.6,
+                    height: 16 / 12,
+                    color: Color(0xFF5B14B8),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              InkWell(
+                onTap: () {
                   Navigator.pushNamed(context, AppRoutes.prescriptionHistory);
                 },
                 child: const Text(
